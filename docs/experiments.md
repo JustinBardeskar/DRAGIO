@@ -247,3 +247,68 @@ This log records every research hygiene action, data decision, code change, bug 
   - **Research Parquet SHA-256:** `21fe8cdd217f7d25888ce2efff32de325a17b00abd1064c524b9c780ed7e0bde` (`data/research/XAUUSD_M1_research.parquet`).
   - **Frozen `ml_dragonfly/htf_features.py` SHA-256:** `dad1e67397b4129302e2d08efc1c4c048bcab82a00822ebbf45a830f28add18a`.
   - **Status:** Price-only OHLC research line **CLOSED**. No further variants run. See `docs/CLOSURE.md`.
+
+---
+
+### 8. Pre-Registration: Dragonfly Transformer Optimization + Standalone Test (`V13–V19`, 2026-12-15)
+*Separate experiment line from the archived `research-closed-stage32` price-only OHLC line. Committed BEFORE any trainer code or model run.*
+
+#### 8.1 Frozen Scope, Inputs, Hardware & Reproducibility
+- **Timeframe:** **`M15`** ONLY (`54,080` resampled M15 bars from `data/research/XAUUSD_M1_research.parquet`, SHA-256 `21fe8cdd217f7d25888ce2efff32de325a17b00abd1064c524b9c780ed7e0bde`).
+  - Walk-forward splits: `13` rolling folds (`6` Era A `2025-08..2026-01`, `7` Era B `2026-02..2026-08`), `12m train` (`med 23,577` bars) → `20`-bar purge (`5h >= 4h` horizon) → `3m val` (`med 5,916` bars) → `20`-bar purge → `1m test` (`med 1,932` bars).
+  - Exit & cost model (identical to Stage 3.2 `M15`): `SL = 1.30x M15_ATR`, `TP = 2.40x M15_ATR`, `max_bars = 16`, DST-aware `$0.24 / $0.32` cost floor, `0.02 × M5_ATR` slippage (SL/TIME/FLAT pay slip; TP none), next-bar open entry, 1 position at a time.
+- **Frozen Feature Modules & Input Shapes:**
+  - **`V13–V17` (`F = 10`):** Frozen `ml_dragonfly/htf_features.py` (`B_SHALLOW_HTF_FEATURES`, SHA-256 `dad1e67397b4129302e2d08efc1c4c048bcab82a00822ebbf45a830f28add18a`). Input tensor shape: `(Batch, T, 10)` (`T = 64` or `32`). *(The M1 32-feature `features.py` does NOT apply on M15 because its rolling spans are M1-specific.)*
+  - **`V18` (`F = 5`):** Frozen `ml_dragonfly/raw_ohlc_features.py` (`RAW_OHLC_FEATURES = [r_gap, r_ho, r_lo, r_co, log_vol_z]`, SHA-256 `b8a7228bd51c897797d8a741e49fe1ef07c1cce1a01c353b281df3c57ade523e`). Input tensor shape: `(Batch, 64, 5)`.
+  - **Volume Confirmation:** Verified integer-valued (`min=1, p10=64, med=142, p90=408, max=15368, zeros=0`); Exness `XAUUSD` `/candles` `volume` is **broker tick volume** (quote counts per M1 bar, summed causally into M15 bars).
+- **Compute Environment:** Local CPU — 11th Gen Intel Core `i5-1135G7 @ 2.40 GHz` (`4` cores / `8` threads), `15.70 GB` RAM, `CUDA = False`, Python `3.14.4`, PyTorch `2.15.0+cpu` (`float32`, deterministic seeding, resumable per fold/config/seed).
+- **Additive Code Rule:** New standalone trainer/evaluator file (`ml_dragonfly/transformer_runner.py`); `DragonflyEnsemble` behavior, `ml_dragonfly/model.py`, `ml_dragonfly/htf_features.py`, `ml_dragonfly/raw_ohlc_features.py`, and existing M1 tests/checkpoints remain UNTOUCHED. All new files hashed and recorded.
+
+#### 8.2 Pinned Loss, Auxiliary Weights & Training Protocol
+- **Primary Loss (Option B):** Unweighted `BCEWithLogitsLoss` on `logits[:, 1]` vs independent `buy_labels` and `logits[:, 2]` vs independent `sell_labels` (`r_min = +0.5R`, calendar/partial-masked bars excluded):
+  - `loss_cls = 0.5 * (bce_with_logits(logits[:, 1], y_buy) + bce_with_logits(logits[:, 2], y_sell))`
+  - Probabilities scored as `p_buy = sigmoid(logits[:, 1])`, `p_sell = sigmoid(logits[:, 2])` (exact 1:1 target parity with `B0` and `B_SHALLOW`, zero layer changes to `DragonflyTransformer`).
+- **Pinned Auxiliary Loss Weights:**
+  - `pred_loss_weight = 0.15` (`0.15 * F.mse_loss(out["pred_next"], xb[:, 1:, :])`)
+  - `abort_loss_weight = 0.0` (disabled instead of re-parameterizing `fast_abort_head`, since baseline exits never use `expected_bars`)
+  - Total training loss: `loss = loss_cls + 0.15 * pred_loss`
+- **Optimizer & Early Stopping:** `AdamW`, `lr = 1e-3` with `CosineAnnealingLR(T_max=20, eta_min=1e-5)`, `batch_size = 256`, `grad_clip = 1.0`, `max_epochs = 20`, **early stopping on validation `loss_cls` (`patience = 4`)** restoring best-validation weights. Scaler (`mean/std`) fit strictly on finite, unmasked `train` rows only.
+- **Seeds:** Every configuration averaged across **`3` fixed recorded seeds `[42, 137, 2026]`** (per-seed and 3-seed-averaged metrics logged).
+
+#### 8.3 Fixed Variant Budget (`12 + 7 = 19` Cumulative Variants)
+- Prior archived cumulative variants: **`12`** (`V1–V12`).
+- New line variants: **`6`** standalone Transformer configs (`V13–V18`) + **`1`** extra blend variant (`V19`) = **`7`** → **Cumulative family size `M_cum = 19`**.
+- **Confounding Disclosure:** `V14–V17` intentionally vary multiple settings at once (model size, dropout, weight decay, window length) within the 6-config budget, so any difference between `V14–V17` **cannot be attributed to a single hyperparameter**.
+
+| Variant | Name | Size (`d, L, ff`) | Params | Dropout | Weight Decay | Window `T` | Input (`F`) |
+|---:|:---|:---|---:|---:|---:|---:|:---|
+| `V13` | `TF-C1-Base` | Current (`48, 2, 96`) | `50,528` | `0.15` | `1e-3` | `64` (`16h`) | `htf_features` (`10`) |
+| `V14` | `TF-C2-Reg` | Current (`48, 2, 96`) | `50,528` | `0.30` | `1e-2` | `64` (`16h`) | `htf_features` (`10`) |
+| `V15` | `TF-C3-Win32` | Current (`48, 2, 96`) | `50,528` | `0.25` | `1e-2` | `32` (`8h`) | `htf_features` (`10`) |
+| `V16` | `TF-C4-Large` | Larger (`64, 3, 128`) | `121,280` | `0.25` | `1e-2` | `64` (`16h`) | `htf_features` (`10`) |
+| `V17` | `TF-C5-LargeW32` | Larger (`64, 3, 128`) | `121,280` | `0.30` | `1e-2` | `32` (`8h`) | `htf_features` (`10`) |
+| `V18` | `TF-C6-RawOHLC` | Current (`48, 2, 96`) | `49,563` | `0.25` | `1e-2` | `64` (`16h`) | `raw_ohlc_features` (`5`) |
+| `V19` | `TF-Blend-15-85` | Val-selected (`V13–V18`) + `B_SHALLOW` | — | — | — | Same as winner | `0.15 * p_TF + 0.85 * p_LGB` (55%/purge/45% leak-free split; runs ONLY if Gate passes) |
+
+#### 8.4 Cheap 4-Fold Stage Gate, Power & Stop Rule
+- **Pre-fixed 4 Gate Folds:** Era A (`2025-09`, `2025-12`) + Era B (`2026-03`, `2026-06`) — **`6,504`** eligible M15 bars across **`105`** distinct UTC calendar days (`buy_pos_rate = 0.321`, `sell_pos_rate = 0.335`).
+- **Pre-Measured Gate Power (`MDE_AUC_80`, `α = 0.005` one-sided, `80%` power, `z = 3.4175`):**
+  - Uncorrelated score lower bound: `boot_SE ≈ 0.0076–0.0077` → **`MDE_AUC_80 ≈ 0.526`** (`+0.026`).
+  - Autocorrelated M15 score (`AR(1) φ = 0.85`): `boot_SE ≈ 0.0157–0.0161` → **`MDE_AUC_80 ≈ 0.554`** (`+0.054`).
+  - Each config's actual measured `boot_SE` and `MDE_AUC_80` will also be reported from its own `10,000`-resample calendar-day block bootstrap.
+- **Single-Sentence Gate Pass Rule:** **The 4-fold Stage Gate passes if at least one configuration (`V13–V18`) has a Combined AUC 99% lower bound (`0.5`th percentile) `> 0.50` on BUY or SELL, Era B point AUC `> 0.50` on that side, and a positive Combined top-decile net-R lift on that side; otherwise STOP and label `"no signal detectable at gate power"`.**
+- **Winner Selection:** If multiple configs pass the Gate, select the single advancing config strictly by highest **validation-only** mean ROC-AUC across the 4 gate folds (never test-fold AUC).
+
+#### 8.5 Full 13-Fold Test (ONLY If Gate Passes) & Paired Comparisons
+- **Adjusted Multiple-Testing Percentile (`M_cum = 19`):** One-sided FWER `0.05 / 19 = 0.00263` → **`0.263`th percentile** (`np.percentile(boot, 0.263)`) over **`20,000`** calendar-day block-bootstrap resamples (`Z_MDE = 3.6321`).
+- **EDGE Pooling (Combined ONLY):** Passes `EDGE` iff:
+  1. `N_combined >= 300` AND `N_EraB >= 75`;
+  2. **Combined** `0.263`th percentile lower bound `> 0.0` at `1.0x` fill costs;
+  3. **Combined** point estimate `> 0.0` at `1.5x` fill costs;
+  4. **Era B** point estimate `> 0.0` at `1.0x` fill costs (Era A and Era B both reported separately); AND
+  5. **Optional-Stopping Guard (9 Non-Gate Folds Alone):** Point estimate `> 0.0` at BOTH `1.0x` and `1.5x` fill costs on the **9 non-gate folds alone**.
+- **Paired Comparison vs `V8-M15-B0` and `V9-M15-BS`:** Deterministically reuse the exact Stage 3.2 `V8`/`V9` M15 definitions on verified-identical 13 folds (cross-checked bit-for-bit against `docs/phase3_stage32_variants.json`). Compute calendar-day matched paired differences (`Δ Exp R`, `Δ AUC`) via `20,000` paired block-bootstrap resamples. Keep the Transformer (standalone or `V19` blend) **ONLY if** it improves results over both `B0` and `B_SHALLOW` in **both Era A and Era B**.
+
+#### 8.6 Circuit Breaker & Execution Order
+- **Runtime Circuit Breaker:** Before launching the 4-fold Gate, time **ONE** full M15 fold (`2025-09`, `V13 / TF-C1-Base`, seed `42`). Estimate = `6.2 min/fold` (`1.5x` ceiling = **`9.3 min`**). If measured wall time exceeds `9.3 min`, **STOP immediately and report**.
+- **Locked Holdout:** `data/holdout/` remains **SEALED** (`holdout_access.log` does not exist). Forbidden files (`trading_engine/risk.py`, `trading_engine/brokers/exness.py`, `.env`) remain untouched.
