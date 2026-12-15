@@ -190,6 +190,7 @@ def compute_calendar_schedule_arrays(
     if n == 0:
         return {
             "mins_until_break": np.empty(0, dtype=np.float64),
+            "mins_since_reopen": np.empty(0, dtype=np.float64),
             "in_reopen_cooldown": np.empty(0, dtype=bool),
             "force_flat": np.empty(0, dtype=bool),
         }
@@ -256,6 +257,7 @@ def compute_calendar_schedule_arrays(
     force_flat = mins_until <= float(flat_buffer_minutes)
     return {
         "mins_until_break": mins_until,
+        "mins_since_reopen": mins_since_reopen,
         "in_reopen_cooldown": in_cool,
         "force_flat": force_flat,
     }

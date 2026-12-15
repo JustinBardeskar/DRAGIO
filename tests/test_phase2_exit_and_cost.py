@@ -19,7 +19,13 @@ import torch
 
 from backend.live_predictor import DragonflyLiveLoop
 from ml_dragonfly.backtester import run_real_price_backtest
-from ml_dragonfly.cost_model import CostConfig, DEFAULT_COST_CONFIG, apply_cost_floor, compute_slippage
+from ml_dragonfly.cost_model import (
+    CostConfig,
+    DEFAULT_COST_CONFIG,
+    apply_cost_floor,
+    compute_effective_spread_array,
+    compute_slippage,
+)
 from ml_dragonfly.exit_simulator import (
     BASELINE_EXIT_CONFIG,
     BarSnapshot,
@@ -902,4 +908,44 @@ def test_cost_stress_multipliers_affect_fills_only_never_features_gate_or_labels
     assert [r["signal_bar"] for r in bt_1x.trade_records] == [r["signal_bar"] for r in bt_2x.trade_records]
     assert bt_1x.avg_cost_r < bt_15x.avg_cost_r < bt_2x.avg_cost_r
     assert bt_2x.expectancy_r <= bt_1x.expectancy_r + 1e-9
+
+
+def test_dst_aware_rollover_cost_window_summer_and_winter() -> None:
+    """Cost-only DST fix: mins_before_close < 60 OR mins_since_reopen < 60 (America/New_York)."""
+    times = [
+        # Summer EDT (UTC-4): daily close 16:55 EDT = 20:55 UTC, reopen 18:00 EDT = 22:00 UTC
+        datetime(2026, 6, 10, 14, 0, tzinfo=timezone.utc),   # 10:00 EDT -> normal ($0.24)
+        datetime(2026, 6, 10, 20, 30, tzinfo=timezone.utc),  # 16:30 EDT (25m before close) -> rollover ($0.32)
+        datetime(2026, 6, 10, 22, 15, tzinfo=timezone.utc),  # 18:15 EDT (15m after reopen) -> rollover ($0.32)
+        datetime(2026, 6, 10, 23, 15, tzinfo=timezone.utc),  # 19:15 EDT (75m after reopen) -> normal ($0.24)
+        # Winter EST (UTC-5): daily close 16:55 EST = 21:55 UTC, reopen 18:00 EST = 23:00 UTC
+        datetime(2026, 2, 11, 20, 30, tzinfo=timezone.utc),  # 15:30 EST (85m before close) -> normal ($0.24)
+        datetime(2026, 2, 11, 21, 30, tzinfo=timezone.utc),  # 16:30 EST (25m before close) -> rollover ($0.32)
+        datetime(2026, 2, 11, 23, 15, tzinfo=timezone.utc),  # 18:15 EST (15m after reopen) -> rollover ($0.32)
+        datetime(2026, 2, 12, 0, 15, tzinfo=timezone.utc),   # 19:15 EST (75m after reopen) -> normal ($0.24)
+    ]
+    n = len(times)
+    raw = pd.DataFrame(
+        {
+            "time": pd.to_datetime(times, utc=True),
+            "open": [3300.0] * n,
+            "high": [3301.0] * n,
+            "low": [3299.0] * n,
+            "close": [3300.0] * n,
+            "ask_open": [3300.16] * n,
+            "ask_high": [3301.16] * n,
+            "ask_low": [3299.16] * n,
+            "ask_close": [3300.16] * n,
+            "volume": [100.0] * n,
+        }
+    )
+    expected = [0.24, 0.32, 0.32, 0.24, 0.24, 0.32, 0.32, 0.24]
+    floored = apply_cost_floor(raw, DEFAULT_COST_CONFIG)
+    arr = compute_effective_spread_array(raw, DEFAULT_COST_CONFIG)
+    assert floored["effective_spread"].tolist() == pytest.approx(expected)
+    assert arr.tolist() == pytest.approx(expected)
+    # Idempotency check
+    floored2 = apply_cost_floor(floored, DEFAULT_COST_CONFIG)
+    assert floored2["effective_spread"].tolist() == pytest.approx(expected)
+
 
