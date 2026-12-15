@@ -312,3 +312,7 @@ This log records every research hygiene action, data decision, code change, bug 
 #### 8.6 Circuit Breaker & Execution Order
 - **Runtime Circuit Breaker:** Before launching the 4-fold Gate, time **ONE** full M15 fold (`2025-09`, `V13 / TF-C1-Base`, seed `42`). Estimate = `6.2 min/fold` (`1.5x` ceiling = **`9.3 min`**). If measured wall time exceeds `9.3 min`, **STOP immediately and report**.
 - **Locked Holdout:** `data/holdout/` remains **SEALED** (`holdout_access.log` does not exist). Forbidden files (`trading_engine/risk.py`, `trading_engine/brokers/exness.py`, `.env`) remain untouched.
+- **Additive Code & Test Hashes (Commit 2, separate from pre-registration commit `a4cde38`):**
+  - `ml_dragonfly/transformer_runner.py`: SHA-256 `b7d54cebb41dc5410e92d819d7d6ec0ae0da8a3827d5ee0f588c4a1b202c1741`
+  - `tests/test_transformer_line.py`: SHA-256 `f0ccd31f605cf4a8bd34c89164ecff46ac4ee0bebac5dbaf9c7c1075606a5c85`
+  - `pytest -q`: `98 passed in 32.70s` (all 93 existing + 5 new Transformer causality/parity/determinism tests); `--mode smoke`: `PASS` (`2.93s`).
