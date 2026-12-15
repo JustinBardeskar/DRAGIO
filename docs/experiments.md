@@ -227,13 +227,23 @@ This log records every research hygiene action, data decision, code change, bug 
 | `V9-M15-BS` | 9 | `M15` | Shallow LGBM (10 feat, depth≤3) | `1.3x / 2.4x / 16` | `0.02 × M5_ATR` | **NO_EDGE:** `-0.0005R` (`[-0.1291, +0.1380]`, `MDE 0.1777`, `N=548`, `4/13`) |
 | `V10-H1-A` | 10 | `H1` | Heikin Ashi Flip | `1.3x / 2.4x / 4` | `0.02 × M5_ATR` | **NO_EDGE:** `+0.0033R` (`[-0.0879, +0.0992]`, `MDE 0.1240`, `N=659`, `13/13`) |
 | `V11-H1-B0` | 11 | `H1` | L2 Logistic (6 feat) | `1.3x / 2.4x / 4` | `0.02 × M5_ATR` | **NO_EDGE:** `+0.0022R` (`[-0.1092, +0.1141]`, `MDE 0.1473`, `N=421`, `7/13`) |
-| `V12-H1-BS` | 12 | `H1` | Shallow LGBM (10 feat, depth≤3) | `1.3x / 2.4x / 4` | `0.02 × M5_ATR` | **NO_EDGE:** `+0.0531R` (`[-0.0534, +0.1625]`, `MDE 0.1444`, `N=456`, `9/13`; `93%` long beta, negative top-decile lift `-0.031/-0.057R`, all AUC CIs include 0.50) |
+| `V12-H1-BS` | 12 | `H1` | Shallow LGBM (10 feat, depth≤3) | `1.3x / 2.4x / 4` | `0.02 × M5_ATR` | **NO_EDGE:** `+0.0531R` (`[-0.0534, +0.1625]`, `MDE 0.1444`, `N=456`, `9/13`; `93%` long trades, negative top-decile lift `-0.031/-0.057R`, all AUC CIs include 0.50) |
 
-### 7. Stage 3.2 Logged Runs & Closure (2026-12-15)
-- **Git Commits:** Pre-registration + frozen `htf_features.py` committed at `ac01567` (`sha256:dad1e673...`); runner + 8 causality/parity tests committed separately at `e6271bd` (`93 passed`); 1-bar warmup NaN guard in runner committed at `919067c` (`htf_features.py` untouched, exact same SHA-256).
+### 7. Stage 3.2 Logged Runs & Formal Closure (2026-12-15)
+- **Git Commits:** Pre-registration + frozen `htf_features.py` committed at `ac01567` (`sha256:dad1e673...`); runner + 8 causality/parity tests committed separately at `e6271bd` (`93 passed`); 1-bar warmup NaN guard in runner committed at `919067c` (`htf_features.py` untouched, exact same SHA-256); raw results logged at `72f2c27`.
 - **Stage 3.2 Sanity (`docs/phase3_stage32_sanity.json`):** ALL 3 timeframes passed `|RAND_50seed_exp + avg_cost| <= 0.02R` at `1.0x`:
   - `M5`: `-0.0821R` vs `0.0859R` cost (`|diff| = 0.0038R`, `N = 6,707.7`)
   - `M15`: `-0.0435R` vs `0.0425R` cost (`|diff| = 0.0009R`, `N = 1,879.6`)
   - `H1`: `-0.0108R` vs `0.0209R` cost (`|diff| = 0.0101R`, `N = 849.6`)
-- **Stage 3.2 Variants (`docs/phase3_stage32_variants.json`):** **0 / 9 passed `EDGE`** (`7` `NO_EDGE`, `2` `WEAK_SIGNAL_BELOW_COST`). Across all `36` threshold-free ROC-AUC 99% block-bootstrap intervals (`0.36` expected by chance), only `2` excluded `0.50` (`V5-M5-B0` and `V8-M15-B0` Combined SELL only, while both Era A and Era B individually included `0.50` — regime-shift Simpson's paradox — and `0/36` top-decile net-R lifts had a positive 99% lower bound).
-- **Final Line-of-Research Closure:** **Price-only OHLC ML features across M1, M5, M15, and H1 (12 cumulative variants) show no tradable edge on XAUUSD.** Research line CLOSED with no further tuning. **`data/holdout/` remains SEALED (`holdout_access_log_exists: False`).**
+- **Stage 3.2 Variants (`docs/phase3_stage32_variants.json`):** **0 / 9 passed `EDGE`** (`7` `NO_EDGE`, `2` `WEAK_SIGNAL_BELOW_COST`). Across all `36` threshold-free ROC-AUC 99% block-bootstrap intervals (`0.36` expected by chance), only `2` excluded `0.50` (`V5-M5-B0` and `V8-M15-B0` Combined SELL only, while both Era A and Era B individually included `0.50`; `0/36` top-decile net-R lifts had a positive 99% lower bound).
+- **Wording & Statistical Precision Clarifications (Permanent Record):**
+  - **Earlier PF 1.13 result:** Not reproducible under clean testing; contributions of leakage, threshold selection, and small-sample luck were not separately measured.
+  - **Meaning of `NO_EDGE`:** `NO_EDGE` means **no detectable edge at the measured statistical power** (`MDE_80 ≈ 0.05R` on M5, `0.10–0.18R` on M15, `0.12–0.15R` on H1), **not proven zero**.
+  - **Untested hypotheses (not verified claims):** Potential explanations such as Simpson's paradox across Era A/Era B base-rate shifts or bull/bear drift effects on long-heavy models (`V12-H1-BS`) are **UNTESTED hypotheses**, not measured findings.
+  - **Exact Scope of Conclusion:** Applies strictly to **`XAUUSD`**, **OHLC-derived features**, **`M1 / M5 / M15 / H1`** timeframes, **fixed `1.30x / 2.40x` ATR exit** (`BASELINE_EXIT_CONFIG`), and **`A / B0 / B / B_SHALLOW`** models only. Does NOT speak to other markets, other information sources, or slower multi-day trend-following.
+- **Closure Archive Metadata (Tagged `research-closed-stage32`):**
+  - **Cumulative Candidate Variants Evaluated:** `12` (`3` M1 + `9` M5/M15/H1).
+  - **Locked Holdout Status:** **SEALED — never opened** (`data/holdout/XAUUSD_M1_holdout.parquet`, SHA-256 `6cfd7b8bec0f4defd440e23d11db92902955ea0b2922f77965817bfdaaf31183`, `holdout_access.log` does not exist).
+  - **Research Parquet SHA-256:** `21fe8cdd217f7d25888ce2efff32de325a17b00abd1064c524b9c780ed7e0bde` (`data/research/XAUUSD_M1_research.parquet`).
+  - **Frozen `ml_dragonfly/htf_features.py` SHA-256:** `dad1e67397b4129302e2d08efc1c4c048bcab82a00822ebbf45a830f28add18a`.
+  - **Status:** Price-only OHLC research line **CLOSED**. No further variants run. See `docs/CLOSURE.md`.
