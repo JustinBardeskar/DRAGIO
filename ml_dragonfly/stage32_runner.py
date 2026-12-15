@@ -1008,13 +1008,13 @@ def run_stage32_variants(m1_df: pd.DataFrame) -> dict[str, Any]:
                 va_sl = slice(f.val_start, f.val_end)
                 te_sl = slice(f.test_start, f.test_end)
 
-                tr_ok = ld_1x.valid_mask[tr_sl] & elig_all[tr_sl]
                 X_tr_raw = X_mat[tr_sl]
+                tr_ok = ld_1x.valid_mask[tr_sl] & elig_all[tr_sl] & np.all(np.isfinite(X_tr_raw), axis=1)
                 mu = np.mean(X_tr_raw[tr_ok], axis=0)
                 sd = np.maximum(np.std(X_tr_raw[tr_ok], axis=0), 1e-4)
-                X_tr = np.clip((X_tr_raw - mu) / sd, -6.0, 6.0)
-                X_va = np.clip((X_mat[va_sl] - mu) / sd, -6.0, 6.0)
-                X_te = np.clip((X_mat[te_sl] - mu) / sd, -6.0, 6.0)
+                X_tr = np.clip((np.nan_to_num(X_tr_raw, nan=0.0) - mu) / sd, -6.0, 6.0)
+                X_va = np.clip((np.nan_to_num(X_mat[va_sl], nan=0.0) - mu) / sd, -6.0, 6.0)
+                X_te = np.clip((np.nan_to_num(X_mat[te_sl], nan=0.0) - mu) / sd, -6.0, 6.0)
 
                 yb_tr = ld_1x.buy_labels[tr_sl][tr_ok]
                 ys_tr = ld_1x.sell_labels[tr_sl][tr_ok]
