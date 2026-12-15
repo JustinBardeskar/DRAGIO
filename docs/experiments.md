@@ -145,3 +145,86 @@ This log records every research hygiene action, data decision, code change, bug 
 - **Item 4 Rollover Spread Audit (Era B only, `189,381` bars, spreads only):** `EST_Winter` jumps from `$0.24` to `$0.36` 0–60m before close and `$0.50` (p95 `$0.60`) 0–15m after reopen (staying `$0.36` through 120m after reopen — fixed UTC 21–23 misses `23:00–00:59 UTC`); `EDT_Summer` spikes to `$0.36` (p95 `$0.60`) 0–5m after reopen and `$0.308` (p95 `$0.50`) 5–15m after reopen (`21:00–21:59 UTC` has 0 bars in EDT). `cost_model.py` left untouched pending approval of DST-aware calendar rollover window.
 - **Stage 3.0 Sanity (`docs/phase3_stage30_results.json`):** `sanity_passed = True`. `V0-RAND` (50 seeds) expectancy tracks `-avg_cost_r` across all eras and multipliers (`1.0x`: `-0.0790R` vs `0.0881R` cost; `1.5x`: `-0.1233R` vs `0.1326R`; `2.0x`: `-0.1675R` vs `0.1774R`).
 - **Stage 3.1 Baselines (`docs/phase3_stage31_results.json`):** **NO EDGE FOUND** across `V1-A`, `V2-B0`, and `V3-B` under the pre-registered edge rule. Full-window 32-feature LightGBM (`V3-B`) underperformed 6-feature Logistic (`V2-B0`) by `-0.0635R` (`[-0.1280, -0.0010]`, Era B `-0.1001R`), and threshold-independent ROC-AUC on `407,339` test-fold Open-Gate bars is `0.5036` (BUY) / `0.5165` (SELL) — gross signal (`~0.00–0.03R` top-decile lift) cannot overcome `0.068–0.098R` M1 round-trip execution costs. **STOPPED after Stage 3.1 as instructed.**
+
+---
+
+## Pre-Registered Stage 3.2 Protocol — Higher Timeframes (`M5`, `M15`, `H1`) [LOCKED & COMMITTED BEFORE ANY RUN]
+
+> **Commitment:** Written, frozen, and `git commit`ted BEFORE building the Stage 3.2 runner or running any Stage 3.2 sanity check or model. No feature, threshold, cost, or decision rule may be modified after this commit.
+
+### 1. Reproducibility, Frozen Code SHA-256 & Cumulative Variant Count
+- **Research Dataset (Read-Only):** `data/research/XAUUSD_M1_research.parquet` (`808,837` M1 Bid/Ask bars, `2024-05-01T00:00Z` → `2026-08-13T23:59Z`).
+  - **Research Parquet SHA-256:** `21fe8cdd217f7d25888ce2efff32de325a17b00abd1064c524b9c780ed7e0bde`
+- **Frozen Feature & Cost Code SHA-256 (NO feature changes allowed after this commit):**
+  - `ml_dragonfly/htf_features.py`: `dad1e67397b4129302e2d08efc1c4c048bcab82a00822ebbf45a830f28add18a`
+  - `ml_dragonfly/cost_model.py`: `ccb4f85fc78962d0c9e5a2ac116ea5895db26b149a176f7084252f8a71dedf5a`
+  - `ml_dragonfly/exit_simulator.py`: `a8dc5b1da4ff8d47bdb3a03f0bade45a91367de5592fceb03274f02f88a13b35`
+  - `ml_dragonfly/market_schedule.py`: `7ded7c0726b15a7a572109c27f58c6171e8e0307dc0f353afcb0e8fe150671f8`
+- **Cumulative Candidate Variant Count:** `3` closed M1 candidates (`V1-A`, `V2-B0`, `V3-B`) + `9` Stage 3.2 candidates (`3 timeframes × 3 models`) = **`12` total cumulative variants**. (`9` Stage 3.2 sanity baselines logged separately.)
+
+### 2. Timeframes, Resampling, Masking & Walk-Forward Folds
+- Causally resampled (`label='left', closed='left'`, UTC): bar stamped `t` aggregates M1 bars in `[t, t + bar_min)`, closing at `close_time = t + bar_min`.
+- **Partial-bar masking:** any bar with `m1_count < bar_min` is masked (`valid_mask = False`, weight `0`, blocked from entry).
+- **Calendar masking:** `in_reopen_cooldown` (`15m` after `18:00 ET`), `force_flat` (`<= 5m` before close), or `mins_until_break <= (max_bars * bar_min + 5)` evaluated causally at `close_time`.
+
+| Timeframe | Total Bars | Partial Bars (`%`) | Calendar Masked (`%`) | Combined Masked (`%`) | `max_bars` (Horizon) | Purge (`>= max_bars`) | Train / Val / Test | Test Folds (`Total = Era A + Era B`, Span) | `min_val_trades` |
+|:---|---:|---:|---:|---:|:---:|:---:|:---:|:---|:---:|
+| **`M5`** | `162,123` | `1,007` (`0.62%`) | `24,142` (`14.89%`) | `24,168` (`14.91%`) | `36` (`3.0h`) | `40` bars | `6m / 1m / 1m` | `21` (`14` Era A + `7` Era B, `2024-12..2026-08`) | `20` |
+| **`M15`** | `54,080` | `1,092` (`2.02%`) | `10,059` (`18.60%`) | `10,574` (`19.55%`) | `16` (`4.0h`) | `20` bars | `12m / 3m / 1m` | `13` (`6` Era A + `7` Era B, `2025-08..2026-08`) | `30` |
+| **`H1`** | `13,534` | `1,101` (`8.14%`) | `2,955` (`21.83%`) | `3,462` (`25.58%`) | `4` (`4.0h`) | `6` bars | `12m / 3m / 1m` | `13` (`6` Era A + `7` Era B, `2025-08..2026-08`) | `20` |
+
+### 3. Frozen Feature Formulas (`ml_dragonfly/htf_features.py`) & M5-ATR Slippage Alignment
+- **`tf_atr_14`:** Strictly causal 14-bar Wilder EMA (`ewm(alpha=1/14, adjust=False)`) of Bid True Range on TF bars. Used for SL (`1.30 × tf_atr_14`), TP (`2.40 × tf_atr_14`), and feature normalization.
+- **`m5_atr_14` (Slippage Basis Alignment):** Strictly causal 14-bar Wilder EMA of Bid True Range computed on `M5` bars (`m5_close_time = m5_open_time + 5min`), aligned to each TF bar via backward `merge_asof` strictly requiring `m5_close_time <= tf_close_time` (completed M5 bars only; for M5 equals `tf_atr_14`). Primary slippage = `0.02 × m5_atr_14 × cost_multiplier` on entries, SL, `TIME_EXIT`, and `FLAT_BEFORE_BREAK`; `TAKE_PROFIT` limit fills get zero slippage and zero price improvement. (`0.02 × tf_atr_14` logged strictly as an extra stress column.)
+- **6 Core Features (`B0` Logistic Regression & `B_SHALLOW` LightGBM):**
+  1. `tf_ha_body_ratio`: Recursive causal Heikin Ashi on TF Bid OHLC (`ha_c=(O+H+L+C)/4`, `ha_o[0]=(O[0]+C[0])/2`, `ha_o[t]=(ha_o[t-1]+ha_c[t-1])/2`, `ha_h=max(H,ha_o,ha_c)`, `ha_l=min(L,ha_o,ha_c)`): `clip((ha_c - ha_o) / max(ha_h - ha_l, 1e-6), -1, 1)`.
+  2. `tf_ema9_21_spread`: `clip((EMA(close, span=9) - EMA(close, span=21)) / max(tf_atr_14, 1e-6), -6, 6)`.
+  3. `tf_rsi14_norm`: Wilder RSI-14 (`ewm(alpha=1/14, adjust=False)` of positive/negative close diffs): `clip((rsi_14 - 50) / 50, -1, 1)`.
+  4. `tf_vwap_dist_atr`: Intraday session VWAP resetting daily at **`18:00 America/New_York`** (DST-aware CME Gold reopen, implemented by shifting NY timestamps `+6h` to date boundary), accumulating `cumsum(((H+L+C)/3) * max(volume, 1.0)) / cumsum(max(volume, 1.0))`: `clip((close - vwap) / max(tf_atr_14, 1e-6), -6, 6)`.
+  5. `tf_efficiency`: Causal Kaufman Efficiency Ratio over **`10` TF bars**: `clip(|close[t] - close[t-10]| / sum_{k=t-9..t} |close[k] - close[k-1]|, 0, 1)` (`0.0` for leading 10 bars).
+  6. `htf_ema_trend`: Exact higher-TF mapping **`M5 → H1` (`60m`), `M15 → H1` (`60m`), `H1 → H4` (`240m`)** using **COMPLETED higher-TF bars ONLY** (`htf_close_time <= tf_close_time` via backward `merge_asof`): `clip((EMA(htf_close, span=9) - EMA(htf_close, span=21)) / max(htf_atr_14, 1e-6), -6, 6)`.
+- **4 Additional Context Features (`B_SHALLOW` LightGBM only, 10 features total):**
+  7. `tf_ha_wick_conviction`: On TF Heikin Ashi: `1 - (ha_o - ha_l)/ha_rng` if `ha_c >= ha_o` else `-(1 - (ha_h - ha_o)/ha_rng)`, clipped to `[-1, 1]`.
+  8. `tf_atr_ratio`: `clip(tf_atr_14 / max(EMA(tf_atr_14, span=50), 1e-6), 0.2, 4.0)`.
+  9. `tf_range_pos`: Rolling `20`-bar TF high-low position: `clip(2 * (close - min_20(L)) / max(max_20(H) - min_20(L), 1e-6) - 1, -1, 1)`.
+  10. `session_sin`: `sin(2 * pi * (utc_hour + utc_minute / 60) / 24)` evaluated at `close_time` UTC.
+- **Spread Gate (`1.0x` DST-aware cost floor ONLY):** `effective_spread_1x / tf_atr_14 <= 0.22` (never altered under `1.5x`/`2.0x` fill stress).
+
+### 4. Models, Concurrency, Labels & Threshold Protocol
+- **Labels:** Option 1 unified simulator labels (`r_min = +0.50R` fixed, `1.0x` DST-aware cost floor + `0.02 × m5_atr_14` slippage, next-bar open entry, independent BUY/SELL, `bar_masked` excluded via weight `0`).
+- **Concurrency:** Strictly **one open position at a time per timeframe** (sequential non-overlapping: after exit on `exit_bar`, earliest next signal is `exit_bar + 1`, filling at `exit_bar + 2`'s open). Simultaneous BUY/SELL resolution: `BUY` iff `p_buy >= thr` & `p_buy >= p_sell + 0.02`; `SELL` iff `p_sell >= thr` & `p_sell >= p_buy + 0.02`; ties within `0.02` → `PERCH`.
+- **9 Candidate Variants (`V4..V12`, 3 timeframes × 3 models):**
+  - **`A`:** Deterministic Heikin Ashi direction flip (`ha_dir[t] > 0 & ha_dir[t-1] <= 0` → BUY; mirrored for SELL).
+  - **`B0`:** Regularized L2 Logistic Regression (`6` core features, `alpha = 10.0` [equivalent to `C = 0.1`], standardized strictly on fold train split).
+  - **`B_SHALLOW`:** Shallow Regularized LightGBM (`10` features, `max_depth = 3`, `num_leaves = 7`, `min_child_samples = max(100, N_train // 40)`, `lambda_l2 = 15.0`, `learning_rate = 0.03`, `feature_fraction = 0.8`, early stopping with chronological purge `>= spec.purge_bars`).
+- **Threshold Protocol:** Preset grid `G = (0.30, 0.34, ..., 0.70)`. On each validation window (`1.0x` M5-ATR fills), select lowest `thr ∈ G` with `val expectancy_r > 0` AND `val_trades >= spec.min_val_trades`; else **ZERO trades (`PERCH` all month)**.
+
+### 5. Sanity Tolerance, Multiple-Testing Edge Rule, AUC Stop Rule & Holdout Rule
+- **Stage 3.2 Sanity Gate (Run FIRST):** `RAND` (50 seeds, `p_fire = 0.15` on unmasked gated bars, 50/50 BUY/SELL, single-position sequential concurrency), `ALWAYS_LONG`, `ALWAYS_SHORT` per timeframe.
+  - **Pass Criterion:** `|RAND_50seed_mean_expectancy_1x + RAND_avg_cost_r_1x| <= 0.02R` for **EACH** timeframe (combined sample) at `1.0x`. If ANY timeframe fails, **STOP immediately** and do not run candidate variants.
+- **Multiple-Testing Statistical Level (Bonferroni-adjusted for 9 variants at ~5% FWER):**
+  - Lower bound = **0.5th percentile (`np.percentile(boot, 0.5)`)** of `10,000`-resample calendar-day block bootstrap (`upper bound = 99.5th percentile`).
+  - Per-variant measured MDE at 80% power (`alpha = 0.005` one-sided → `z_{0.995} + z_{0.80} = 2.5758 + 0.8416 = 3.4174`): **`MDE_80 = 3.4174 * se_boot`**, where `se_boot = std(boot_exp)` from that variant's own block-bootstrap distribution.
+- **Variant Verdicts:**
+  - **`EDGE`:** Pooled `1.0x` 0.5th-percentile lower bound `> 0`, AND pooled `1.5x` point estimate `> 0`, AND `Era B` `1.0x` point estimate `> 0`, AND `N >= 300` combined (`N_B >= 75` Era B).
+  - **`WEAK_SIGNAL_BELOW_COST`:** Fails `EDGE`, yet at least one test-fold BUY/SELL ROC-AUC **99% calendar-day block-bootstrap CI** (`[0.5th, 99.5th]` percentile) excludes `0.50` above `0.50` — stop this line, NO tuning unless a new pre-registration is written.
+  - **`INCONCLUSIVE`:** Fails `EDGE`, AUC 99% CIs include `0.50`, `N < 300` (or `N_B < 75`), and the `[0.5th, 99.5th]` expectancy CI includes `0`.
+  - **`NO_EDGE`:** Fails `EDGE`, AUC 99% CIs include `0.50`, and (`N >= 300` & `N_B >= 75`, OR 99.5th expectancy upper bound `<= 0`).
+- **Pre-Registered AUC Stop Rule:** Report BUY & SELL ROC-AUC and top-decile net-R lift with **99% calendar-day block-bootstrap CIs** across all unmasked gated test bars, per era, for every ML variant (`6` ML variants × `2` sides × `3` eras = `36` AUC intervals; expected false positives at 99% CI = `0.36` intervals by chance). If **every** variant's 99% AUC CI includes `0.50` AND none passes `EDGE`, conclude **price-only OHLC features carry no detectable signal at M5/M15/H1 horizons** and stop this research line.
+- **Locked Holdout Access Rule (`data/holdout/XAUUSD_M1_holdout.parquet`):**
+  - Remains **SEALED** unless a variant passes the full `EDGE` rule above, and opens **ONCE** strictly for that single winning variant.
+  - **Holdout Pass Criterion:** Holdout point estimate `> 0` at **both `1.0x` AND `1.5x`**, AND holdout **ROC-AUC `> 0.50`** (for ML variants). Before opening, compute and commit the holdout's expected `MDE_80` from its expected trade count, and report the holdout block-bootstrap CI anyway. **Explicit caveat:** 3 months of holdout M15/H1 data cannot statistically prove an edge on its own; the **200+ trade forward demo shadow test** is the decisive confirmation.
+
+### 6. Stage 3.2 Variant Counter Registry (Cumulative Variants `V4`–`V12`)
+
+| Variant ID | Cum. # | Timeframe | Model | Exit (`SL/TP/MaxB`) | Slippage Basis | Status |
+|:---|---:|:---|:---|:---|:---|:---|
+| `V4-M5-A` | 4 | `M5` | Heikin Ashi Flip | `1.3x / 2.4x / 36` | `0.02 × M5_ATR` | Pending |
+| `V5-M5-B0` | 5 | `M5` | L2 Logistic (6 feat) | `1.3x / 2.4x / 36` | `0.02 × M5_ATR` | Pending |
+| `V6-M5-BS` | 6 | `M5` | Shallow LGBM (10 feat, depth≤3) | `1.3x / 2.4x / 36` | `0.02 × M5_ATR` | Pending |
+| `V7-M15-A` | 7 | `M15` | Heikin Ashi Flip | `1.3x / 2.4x / 16` | `0.02 × M5_ATR` | Pending |
+| `V8-M15-B0` | 8 | `M15` | L2 Logistic (6 feat) | `1.3x / 2.4x / 16` | `0.02 × M5_ATR` | Pending |
+| `V9-M15-BS` | 9 | `M15` | Shallow LGBM (10 feat, depth≤3) | `1.3x / 2.4x / 16` | `0.02 × M5_ATR` | Pending |
+| `V10-H1-A` | 10 | `H1` | Heikin Ashi Flip | `1.3x / 2.4x / 4` | `0.02 × M5_ATR` | Pending |
+| `V11-H1-B0` | 11 | `H1` | L2 Logistic (6 feat) | `1.3x / 2.4x / 4` | `0.02 × M5_ATR` | Pending |
+| `V12-H1-BS` | 12 | `H1` | Shallow LGBM (10 feat, depth≤3) | `1.3x / 2.4x / 4` | `0.02 × M5_ATR` | Pending |
