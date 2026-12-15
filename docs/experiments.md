@@ -217,14 +217,23 @@ This log records every research hygiene action, data decision, code change, bug 
 
 ### 6. Stage 3.2 Variant Counter Registry (Cumulative Variants `V4`–`V12`)
 
-| Variant ID | Cum. # | Timeframe | Model | Exit (`SL/TP/MaxB`) | Slippage Basis | Status |
+| Variant ID | Cum. # | Timeframe | Model | Exit (`SL/TP/MaxB`) | Slippage Basis | Status / 1.0x Combined Exp (`[p0.5, p99.5]`, `MDE_80`, `N`, Mos) |
 |:---|---:|:---|:---|:---|:---|:---|
-| `V4-M5-A` | 4 | `M5` | Heikin Ashi Flip | `1.3x / 2.4x / 36` | `0.02 × M5_ATR` | Pending |
-| `V5-M5-B0` | 5 | `M5` | L2 Logistic (6 feat) | `1.3x / 2.4x / 36` | `0.02 × M5_ATR` | Pending |
-| `V6-M5-BS` | 6 | `M5` | Shallow LGBM (10 feat, depth≤3) | `1.3x / 2.4x / 36` | `0.02 × M5_ATR` | Pending |
-| `V7-M15-A` | 7 | `M15` | Heikin Ashi Flip | `1.3x / 2.4x / 16` | `0.02 × M5_ATR` | Pending |
-| `V8-M15-B0` | 8 | `M15` | L2 Logistic (6 feat) | `1.3x / 2.4x / 16` | `0.02 × M5_ATR` | Pending |
-| `V9-M15-BS` | 9 | `M15` | Shallow LGBM (10 feat, depth≤3) | `1.3x / 2.4x / 16` | `0.02 × M5_ATR` | Pending |
-| `V10-H1-A` | 10 | `H1` | Heikin Ashi Flip | `1.3x / 2.4x / 4` | `0.02 × M5_ATR` | Pending |
-| `V11-H1-B0` | 11 | `H1` | L2 Logistic (6 feat) | `1.3x / 2.4x / 4` | `0.02 × M5_ATR` | Pending |
-| `V12-H1-BS` | 12 | `H1` | Shallow LGBM (10 feat, depth≤3) | `1.3x / 2.4x / 4` | `0.02 × M5_ATR` | Pending |
+| `V4-M5-A` | 4 | `M5` | Heikin Ashi Flip | `1.3x / 2.4x / 36` | `0.02 × M5_ATR` | **NO_EDGE:** `-0.0782R` (`[-0.1197, -0.0395]`, `MDE 0.0527`, `N=7777`, `21/21`) |
+| `V5-M5-B0` | 5 | `M5` | L2 Logistic (6 feat) | `1.3x / 2.4x / 36` | `0.02 × M5_ATR` | **WEAK_SIGNAL_BELOW_COST:** `-0.0509R` (`[-0.1277, +0.0295]`, `MDE 0.1055`, `N=1769`, `6/21`, Comb SELL AUC `0.5185*` [Era A/B both include 0.50]) |
+| `V6-M5-BS` | 6 | `M5` | Shallow LGBM (10 feat, depth≤3) | `1.3x / 2.4x / 36` | `0.02 × M5_ATR` | **NO_EDGE:** `-0.0524R` (`[-0.1509, +0.0464]`, `MDE 0.1329`, `N=1361`, `5/21`) |
+| `V7-M15-A` | 7 | `M15` | Heikin Ashi Flip | `1.3x / 2.4x / 16` | `0.02 × M5_ATR` | **NO_EDGE:** `-0.0361R` (`[-0.1118, +0.0397]`, `MDE 0.1001`, `N=1767`, `13/13`) |
+| `V8-M15-B0` | 8 | `M15` | L2 Logistic (6 feat) | `1.3x / 2.4x / 16` | `0.02 × M5_ATR` | **WEAK_SIGNAL_BELOW_COST:** `-0.0137R` (`[-0.0936, +0.0684]`, `MDE 0.1068`, `N=1430`, `8/13`, Comb SELL AUC `0.5300*` [Era A/B both include 0.50]) |
+| `V9-M15-BS` | 9 | `M15` | Shallow LGBM (10 feat, depth≤3) | `1.3x / 2.4x / 16` | `0.02 × M5_ATR` | **NO_EDGE:** `-0.0005R` (`[-0.1291, +0.1380]`, `MDE 0.1777`, `N=548`, `4/13`) |
+| `V10-H1-A` | 10 | `H1` | Heikin Ashi Flip | `1.3x / 2.4x / 4` | `0.02 × M5_ATR` | **NO_EDGE:** `+0.0033R` (`[-0.0879, +0.0992]`, `MDE 0.1240`, `N=659`, `13/13`) |
+| `V11-H1-B0` | 11 | `H1` | L2 Logistic (6 feat) | `1.3x / 2.4x / 4` | `0.02 × M5_ATR` | **NO_EDGE:** `+0.0022R` (`[-0.1092, +0.1141]`, `MDE 0.1473`, `N=421`, `7/13`) |
+| `V12-H1-BS` | 12 | `H1` | Shallow LGBM (10 feat, depth≤3) | `1.3x / 2.4x / 4` | `0.02 × M5_ATR` | **NO_EDGE:** `+0.0531R` (`[-0.0534, +0.1625]`, `MDE 0.1444`, `N=456`, `9/13`; `93%` long beta, negative top-decile lift `-0.031/-0.057R`, all AUC CIs include 0.50) |
+
+### 7. Stage 3.2 Logged Runs & Closure (2026-12-15)
+- **Git Commits:** Pre-registration + frozen `htf_features.py` committed at `ac01567` (`sha256:dad1e673...`); runner + 8 causality/parity tests committed separately at `e6271bd` (`93 passed`); 1-bar warmup NaN guard in runner committed at `919067c` (`htf_features.py` untouched, exact same SHA-256).
+- **Stage 3.2 Sanity (`docs/phase3_stage32_sanity.json`):** ALL 3 timeframes passed `|RAND_50seed_exp + avg_cost| <= 0.02R` at `1.0x`:
+  - `M5`: `-0.0821R` vs `0.0859R` cost (`|diff| = 0.0038R`, `N = 6,707.7`)
+  - `M15`: `-0.0435R` vs `0.0425R` cost (`|diff| = 0.0009R`, `N = 1,879.6`)
+  - `H1`: `-0.0108R` vs `0.0209R` cost (`|diff| = 0.0101R`, `N = 849.6`)
+- **Stage 3.2 Variants (`docs/phase3_stage32_variants.json`):** **0 / 9 passed `EDGE`** (`7` `NO_EDGE`, `2` `WEAK_SIGNAL_BELOW_COST`). Across all `36` threshold-free ROC-AUC 99% block-bootstrap intervals (`0.36` expected by chance), only `2` excluded `0.50` (`V5-M5-B0` and `V8-M15-B0` Combined SELL only, while both Era A and Era B individually included `0.50` — regime-shift Simpson's paradox — and `0/36` top-decile net-R lifts had a positive 99% lower bound).
+- **Final Line-of-Research Closure:** **Price-only OHLC ML features across M1, M5, M15, and H1 (12 cumulative variants) show no tradable edge on XAUUSD.** Research line CLOSED with no further tuning. **`data/holdout/` remains SEALED (`holdout_access_log_exists: False`).**
