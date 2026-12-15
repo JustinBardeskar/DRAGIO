@@ -1,0 +1,29 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Secrets & local config
+.env
+*.pem
+*.key
+
+# Local runtime state, databases, backups & trained models
+data/
+backups/
+models/
+*.db
+*.db-wal
+*.db-shm
+*.pt
+*.pth
+*.pkl
+*.parquet
+logs/
+
+# React frontend build & dependencies
+frontend/node_modules/
+frontend/dist/

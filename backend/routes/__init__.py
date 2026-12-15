@@ -1,0 +1,1 @@
+"""Modular FastAPI route groups."""

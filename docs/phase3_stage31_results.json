@@ -1,0 +1,2703 @@
+{
+  "stage": "3.1_baselines_A_B0_B",
+  "elapsed_sec": 106.16,
+  "n_folds": 21,
+  "V1_A_HeikinAshi": {
+    "metrics": {
+      "cost_1.0x": {
+        "ERA_A": {
+          "trades": 11468,
+          "win_rate_pct": 38.36,
+          "expectancy_r": -0.0959,
+          "ci95_low": -0.1171,
+          "ci95_high": -0.0741,
+          "n_days": 363,
+          "avg_cost_r": 0.0992,
+          "profit_factor": 0.831,
+          "net_r": -1099.455,
+          "max_drawdown_r": 1111.423,
+          "long_trades": 5644,
+          "long_expectancy_r": -0.0781,
+          "short_trades": 5824,
+          "short_expectancy_r": -0.1131
+        },
+        "ERA_B": {
+          "trades": 5427,
+          "win_rate_pct": 40.0,
+          "expectancy_r": -0.0703,
+          "ci95_low": -0.1008,
+          "ci95_high": -0.0391,
+          "n_days": 166,
+          "avg_cost_r": 0.0686,
+          "profit_factor": 0.872,
+          "net_r": -381.416,
+          "max_drawdown_r": 416.43,
+          "long_trades": 2771,
+          "long_expectancy_r": -0.1172,
+          "short_trades": 2656,
+          "short_expectancy_r": -0.0214
+        },
+        "COMBINED": {
+          "trades": 16895,
+          "win_rate_pct": 38.89,
+          "expectancy_r": -0.0877,
+          "ci95_low": -0.105,
+          "ci95_high": -0.0701,
+          "n_days": 529,
+          "avg_cost_r": 0.0894,
+          "profit_factor": 0.844,
+          "net_r": -1480.871,
+          "max_drawdown_r": 1506.822,
+          "long_trades": 8415,
+          "long_expectancy_r": -0.091,
+          "short_trades": 8480,
+          "short_expectancy_r": -0.0843
+        },
+        "monthly": [
+          {
+            "month": "2024-12",
+            "era": "ERA_A",
+            "trades": 717,
+            "win_rate_pct": 37.8,
+            "expectancy_r": -0.1244,
+            "avg_cost_r": 0.1328,
+            "net_r": -89.2
+          },
+          {
+            "month": "2025-01",
+            "era": "ERA_A",
+            "trades": 712,
+            "win_rate_pct": 35.96,
+            "expectancy_r": -0.1337,
+            "avg_cost_r": 0.1362,
+            "net_r": -95.193
+          },
+          {
+            "month": "2025-02",
+            "era": "ERA_A",
+            "trades": 768,
+            "win_rate_pct": 40.49,
+            "expectancy_r": -0.0547,
+            "avg_cost_r": 0.1184,
+            "net_r": -42.007
+          },
+          {
+            "month": "2025-03",
+            "era": "ERA_A",
+            "trades": 788,
+            "win_rate_pct": 36.17,
+            "expectancy_r": -0.1262,
+            "avg_cost_r": 0.1232,
+            "net_r": -99.432
+          },
+          {
+            "month": "2025-04",
+            "era": "ERA_A",
+            "trades": 858,
+            "win_rate_pct": 39.74,
+            "expectancy_r": -0.0656,
+            "avg_cost_r": 0.0773,
+            "net_r": -56.294
+          },
+          {
+            "month": "2025-05",
+            "era": "ERA_A",
+            "trades": 869,
+            "win_rate_pct": 38.78,
+            "expectancy_r": -0.0833,
+            "avg_cost_r": 0.085,
+            "net_r": -72.383
+          },
+          {
+            "month": "2025-06",
+            "era": "ERA_A",
+            "trades": 836,
+            "win_rate_pct": 36.96,
+            "expectancy_r": -0.1383,
+            "avg_cost_r": 0.0996,
+            "net_r": -115.64
+          },
+          {
+            "month": "2025-07",
+            "era": "ERA_A",
+            "trades": 879,
+            "win_rate_pct": 36.86,
+            "expectancy_r": -0.1171,
+            "avg_cost_r": 0.119,
+            "net_r": -102.89
+          },
+          {
+            "month": "2025-08",
+            "era": "ERA_A",
+            "trades": 764,
+            "win_rate_pct": 34.16,
+            "expectancy_r": -0.2049,
+            "avg_cost_r": 0.1247,
+            "net_r": -156.539
+          },
+          {
+            "month": "2025-09",
+            "era": "ERA_A",
+            "trades": 900,
+            "win_rate_pct": 36.44,
+            "expectancy_r": -0.1297,
+            "avg_cost_r": 0.1033,
+            "net_r": -116.77
+          },
+          {
+            "month": "2025-10",
+            "era": "ERA_A",
+            "trades": 903,
+            "win_rate_pct": 42.97,
+            "expectancy_r": -0.0003,
+            "avg_cost_r": 0.0676,
+            "net_r": -0.273
+          },
+          {
+            "month": "2025-11",
+            "era": "ERA_A",
+            "trades": 778,
+            "win_rate_pct": 39.33,
+            "expectancy_r": -0.0904,
+            "avg_cost_r": 0.0738,
+            "net_r": -70.343
+          },
+          {
+            "month": "2025-12",
+            "era": "ERA_A",
+            "trades": 880,
+            "win_rate_pct": 40.34,
+            "expectancy_r": -0.0543,
+            "avg_cost_r": 0.0796,
+            "net_r": -47.787
+          },
+          {
+            "month": "2026-01",
+            "era": "ERA_A",
+            "trades": 816,
+            "win_rate_pct": 40.07,
+            "expectancy_r": -0.0425,
+            "avg_cost_r": 0.0644,
+            "net_r": -34.707
+          },
+          {
+            "month": "2026-02",
+            "era": "ERA_B",
+            "trades": 786,
+            "win_rate_pct": 39.06,
+            "expectancy_r": -0.0919,
+            "avg_cost_r": 0.0595,
+            "net_r": -72.201
+          },
+          {
+            "month": "2026-03",
+            "era": "ERA_B",
+            "trades": 883,
+            "win_rate_pct": 42.13,
+            "expectancy_r": -0.0436,
+            "avg_cost_r": 0.0605,
+            "net_r": -38.53
+          },
+          {
+            "month": "2026-04",
+            "era": "ERA_B",
+            "trades": 828,
+            "win_rate_pct": 41.06,
+            "expectancy_r": -0.0234,
+            "avg_cost_r": 0.0707,
+            "net_r": -19.4
+          },
+          {
+            "month": "2026-05",
+            "era": "ERA_B",
+            "trades": 824,
+            "win_rate_pct": 40.17,
+            "expectancy_r": -0.0554,
+            "avg_cost_r": 0.0746,
+            "net_r": -45.682
+          },
+          {
+            "month": "2026-06",
+            "era": "ERA_B",
+            "trades": 873,
+            "win_rate_pct": 37.11,
+            "expectancy_r": -0.1356,
+            "avg_cost_r": 0.0696,
+            "net_r": -118.361
+          },
+          {
+            "month": "2026-07",
+            "era": "ERA_B",
+            "trades": 878,
+            "win_rate_pct": 39.18,
+            "expectancy_r": -0.109,
+            "avg_cost_r": 0.0744,
+            "net_r": -95.728
+          },
+          {
+            "month": "2026-08",
+            "era": "ERA_B",
+            "trades": 355,
+            "win_rate_pct": 43.1,
+            "expectancy_r": 0.0239,
+            "avg_cost_r": 0.0735,
+            "net_r": 8.486
+          }
+        ]
+      },
+      "cost_1.5x": {
+        "ERA_A": {
+          "trades": 11676,
+          "win_rate_pct": 36.4,
+          "expectancy_r": -0.1471,
+          "ci95_low": -0.1681,
+          "ci95_high": -0.1261,
+          "n_days": 363,
+          "avg_cost_r": 0.1496,
+          "profit_factor": 0.752,
+          "net_r": -1717.682,
+          "max_drawdown_r": 1724.161,
+          "long_trades": 5714,
+          "long_expectancy_r": -0.1299,
+          "short_trades": 5962,
+          "short_expectancy_r": -0.1637
+        },
+        "ERA_B": {
+          "trades": 5474,
+          "win_rate_pct": 38.77,
+          "expectancy_r": -0.1049,
+          "ci95_low": -0.1358,
+          "ci95_high": -0.0733,
+          "n_days": 166,
+          "avg_cost_r": 0.1033,
+          "profit_factor": 0.814,
+          "net_r": -574.425,
+          "max_drawdown_r": 594.04,
+          "long_trades": 2771,
+          "long_expectancy_r": -0.149,
+          "short_trades": 2703,
+          "short_expectancy_r": -0.0598
+        },
+        "COMBINED": {
+          "trades": 17150,
+          "win_rate_pct": 37.15,
+          "expectancy_r": -0.1337,
+          "ci95_low": -0.1508,
+          "ci95_high": -0.116,
+          "n_days": 529,
+          "avg_cost_r": 0.1348,
+          "profit_factor": 0.771,
+          "net_r": -2292.107,
+          "max_drawdown_r": 2306.515,
+          "long_trades": 8485,
+          "long_expectancy_r": -0.1361,
+          "short_trades": 8665,
+          "short_expectancy_r": -0.1312
+        },
+        "monthly": [
+          {
+            "month": "2024-12",
+            "era": "ERA_A",
+            "trades": 738,
+            "win_rate_pct": 34.82,
+            "expectancy_r": -0.2057,
+            "avg_cost_r": 0.1998,
+            "net_r": -151.815
+          },
+          {
+            "month": "2025-01",
+            "era": "ERA_A",
+            "trades": 719,
+            "win_rate_pct": 33.52,
+            "expectancy_r": -0.1973,
+            "avg_cost_r": 0.2049,
+            "net_r": -141.832
+          },
+          {
+            "month": "2025-02",
+            "era": "ERA_A",
+            "trades": 790,
+            "win_rate_pct": 37.97,
+            "expectancy_r": -0.1072,
+            "avg_cost_r": 0.1783,
+            "net_r": -84.673
+          },
+          {
+            "month": "2025-03",
+            "era": "ERA_A",
+            "trades": 811,
+            "win_rate_pct": 33.79,
+            "expectancy_r": -0.1933,
+            "avg_cost_r": 0.1855,
+            "net_r": -156.745
+          },
+          {
+            "month": "2025-04",
+            "era": "ERA_A",
+            "trades": 864,
+            "win_rate_pct": 38.31,
+            "expectancy_r": -0.1053,
+            "avg_cost_r": 0.1163,
+            "net_r": -91.021
+          },
+          {
+            "month": "2025-05",
+            "era": "ERA_A",
+            "trades": 889,
+            "win_rate_pct": 36.67,
+            "expectancy_r": -0.1343,
+            "avg_cost_r": 0.1284,
+            "net_r": -119.355
+          },
+          {
+            "month": "2025-06",
+            "era": "ERA_A",
+            "trades": 855,
+            "win_rate_pct": 33.8,
+            "expectancy_r": -0.2263,
+            "avg_cost_r": 0.1502,
+            "net_r": -193.484
+          },
+          {
+            "month": "2025-07",
+            "era": "ERA_A",
+            "trades": 909,
+            "win_rate_pct": 34.98,
+            "expectancy_r": -0.1741,
+            "avg_cost_r": 0.1792,
+            "net_r": -158.285
+          },
+          {
+            "month": "2025-08",
+            "era": "ERA_A",
+            "trades": 770,
+            "win_rate_pct": 32.86,
+            "expectancy_r": -0.2436,
+            "avg_cost_r": 0.1879,
+            "net_r": -187.568
+          },
+          {
+            "month": "2025-09",
+            "era": "ERA_A",
+            "trades": 920,
+            "win_rate_pct": 34.13,
+            "expectancy_r": -0.1907,
+            "avg_cost_r": 0.1561,
+            "net_r": -175.479
+          },
+          {
+            "month": "2025-10",
+            "era": "ERA_A",
+            "trades": 916,
+            "win_rate_pct": 41.48,
+            "expectancy_r": -0.0415,
+            "avg_cost_r": 0.1018,
+            "net_r": -38.037
+          },
+          {
+            "month": "2025-11",
+            "era": "ERA_A",
+            "trades": 780,
+            "win_rate_pct": 38.72,
+            "expectancy_r": -0.1003,
+            "avg_cost_r": 0.1106,
+            "net_r": -78.196
+          },
+          {
+            "month": "2025-12",
+            "era": "ERA_A",
+            "trades": 885,
+            "win_rate_pct": 38.64,
+            "expectancy_r": -0.0828,
+            "avg_cost_r": 0.1196,
+            "net_r": -73.296
+          },
+          {
+            "month": "2026-01",
+            "era": "ERA_A",
+            "trades": 830,
+            "win_rate_pct": 38.92,
+            "expectancy_r": -0.0818,
+            "avg_cost_r": 0.097,
+            "net_r": -67.897
+          },
+          {
+            "month": "2026-02",
+            "era": "ERA_B",
+            "trades": 793,
+            "win_rate_pct": 37.2,
+            "expectancy_r": -0.1424,
+            "avg_cost_r": 0.0898,
+            "net_r": -112.907
+          },
+          {
+            "month": "2026-03",
+            "era": "ERA_B",
+            "trades": 880,
+            "win_rate_pct": 41.48,
+            "expectancy_r": -0.057,
+            "avg_cost_r": 0.0907,
+            "net_r": -50.156
+          },
+          {
+            "month": "2026-04",
+            "era": "ERA_B",
+            "trades": 829,
+            "win_rate_pct": 40.29,
+            "expectancy_r": -0.0588,
+            "avg_cost_r": 0.1063,
+            "net_r": -48.732
+          },
+          {
+            "month": "2026-05",
+            "era": "ERA_B",
+            "trades": 837,
+            "win_rate_pct": 38.59,
+            "expectancy_r": -0.0866,
+            "avg_cost_r": 0.1123,
+            "net_r": -72.443
+          },
+          {
+            "month": "2026-06",
+            "era": "ERA_B",
+            "trades": 883,
+            "win_rate_pct": 36.13,
+            "expectancy_r": -0.1685,
+            "avg_cost_r": 0.105,
+            "net_r": -148.769
+          },
+          {
+            "month": "2026-07",
+            "era": "ERA_B",
+            "trades": 890,
+            "win_rate_pct": 38.09,
+            "expectancy_r": -0.1421,
+            "avg_cost_r": 0.1117,
+            "net_r": -126.48
+          },
+          {
+            "month": "2026-08",
+            "era": "ERA_B",
+            "trades": 362,
+            "win_rate_pct": 40.61,
+            "expectancy_r": -0.0413,
+            "avg_cost_r": 0.1107,
+            "net_r": -14.936
+          }
+        ]
+      },
+      "cost_2.0x": {
+        "ERA_A": {
+          "trades": 11898,
+          "win_rate_pct": 34.67,
+          "expectancy_r": -0.1965,
+          "ci95_low": -0.2177,
+          "ci95_high": -0.1753,
+          "n_days": 363,
+          "avg_cost_r": 0.2003,
+          "profit_factor": 0.681,
+          "net_r": -2337.838,
+          "max_drawdown_r": 2339.291,
+          "long_trades": 5835,
+          "long_expectancy_r": -0.1793,
+          "short_trades": 6063,
+          "short_expectancy_r": -0.213
+        },
+        "ERA_B": {
+          "trades": 5567,
+          "win_rate_pct": 36.81,
+          "expectancy_r": -0.1565,
+          "ci95_low": -0.1876,
+          "ci95_high": -0.125,
+          "n_days": 166,
+          "avg_cost_r": 0.1383,
+          "profit_factor": 0.735,
+          "net_r": -871.025,
+          "max_drawdown_r": 890.168,
+          "long_trades": 2850,
+          "long_expectancy_r": -0.2029,
+          "short_trades": 2717,
+          "short_expectancy_r": -0.1078
+        },
+        "COMBINED": {
+          "trades": 17465,
+          "win_rate_pct": 35.35,
+          "expectancy_r": -0.1837,
+          "ci95_low": -0.201,
+          "ci95_high": -0.1656,
+          "n_days": 529,
+          "avg_cost_r": 0.1805,
+          "profit_factor": 0.698,
+          "net_r": -3208.862,
+          "max_drawdown_r": 3218.135,
+          "long_trades": 8685,
+          "long_expectancy_r": -0.187,
+          "short_trades": 8780,
+          "short_expectancy_r": -0.1805
+        },
+        "monthly": [
+          {
+            "month": "2024-12",
+            "era": "ERA_A",
+            "trades": 765,
+            "win_rate_pct": 32.42,
+            "expectancy_r": -0.2814,
+            "avg_cost_r": 0.2672,
+            "net_r": -215.292
+          },
+          {
+            "month": "2025-01",
+            "era": "ERA_A",
+            "trades": 741,
+            "win_rate_pct": 29.96,
+            "expectancy_r": -0.2937,
+            "avg_cost_r": 0.274,
+            "net_r": -217.625
+          },
+          {
+            "month": "2025-02",
+            "era": "ERA_A",
+            "trades": 799,
+            "win_rate_pct": 36.55,
+            "expectancy_r": -0.1702,
+            "avg_cost_r": 0.2393,
+            "net_r": -136.02
+          },
+          {
+            "month": "2025-03",
+            "era": "ERA_A",
+            "trades": 834,
+            "win_rate_pct": 31.06,
+            "expectancy_r": -0.2608,
+            "avg_cost_r": 0.2482,
+            "net_r": -217.519
+          },
+          {
+            "month": "2025-04",
+            "era": "ERA_A",
+            "trades": 881,
+            "win_rate_pct": 36.32,
+            "expectancy_r": -0.1414,
+            "avg_cost_r": 0.1557,
+            "net_r": -124.599
+          },
+          {
+            "month": "2025-05",
+            "era": "ERA_A",
+            "trades": 895,
+            "win_rate_pct": 35.42,
+            "expectancy_r": -0.1763,
+            "avg_cost_r": 0.1715,
+            "net_r": -157.79
+          },
+          {
+            "month": "2025-06",
+            "era": "ERA_A",
+            "trades": 873,
+            "win_rate_pct": 32.07,
+            "expectancy_r": -0.2742,
+            "avg_cost_r": 0.2003,
+            "net_r": -239.412
+          },
+          {
+            "month": "2025-07",
+            "era": "ERA_A",
+            "trades": 936,
+            "win_rate_pct": 32.26,
+            "expectancy_r": -0.2549,
+            "avg_cost_r": 0.2398,
+            "net_r": -238.554
+          },
+          {
+            "month": "2025-08",
+            "era": "ERA_A",
+            "trades": 786,
+            "win_rate_pct": 31.81,
+            "expectancy_r": -0.2678,
+            "avg_cost_r": 0.2506,
+            "net_r": -210.485
+          },
+          {
+            "month": "2025-09",
+            "era": "ERA_A",
+            "trades": 940,
+            "win_rate_pct": 31.38,
+            "expectancy_r": -0.2651,
+            "avg_cost_r": 0.2089,
+            "net_r": -249.155
+          },
+          {
+            "month": "2025-10",
+            "era": "ERA_A",
+            "trades": 931,
+            "win_rate_pct": 41.03,
+            "expectancy_r": -0.0499,
+            "avg_cost_r": 0.1364,
+            "net_r": -46.421
+          },
+          {
+            "month": "2025-11",
+            "era": "ERA_A",
+            "trades": 787,
+            "win_rate_pct": 37.99,
+            "expectancy_r": -0.1237,
+            "avg_cost_r": 0.1473,
+            "net_r": -97.353
+          },
+          {
+            "month": "2025-12",
+            "era": "ERA_A",
+            "trades": 891,
+            "win_rate_pct": 37.6,
+            "expectancy_r": -0.1151,
+            "avg_cost_r": 0.1602,
+            "net_r": -102.566
+          },
+          {
+            "month": "2026-01",
+            "era": "ERA_A",
+            "trades": 839,
+            "win_rate_pct": 38.62,
+            "expectancy_r": -0.1014,
+            "avg_cost_r": 0.1295,
+            "net_r": -85.048
+          },
+          {
+            "month": "2026-02",
+            "era": "ERA_B",
+            "trades": 813,
+            "win_rate_pct": 35.67,
+            "expectancy_r": -0.1912,
+            "avg_cost_r": 0.1203,
+            "net_r": -155.442
+          },
+          {
+            "month": "2026-03",
+            "era": "ERA_B",
+            "trades": 890,
+            "win_rate_pct": 40.22,
+            "expectancy_r": -0.0928,
+            "avg_cost_r": 0.1212,
+            "net_r": -82.567
+          },
+          {
+            "month": "2026-04",
+            "era": "ERA_B",
+            "trades": 847,
+            "win_rate_pct": 37.43,
+            "expectancy_r": -0.133,
+            "avg_cost_r": 0.1426,
+            "net_r": -112.641
+          },
+          {
+            "month": "2026-05",
+            "era": "ERA_B",
+            "trades": 859,
+            "win_rate_pct": 36.67,
+            "expectancy_r": -0.1366,
+            "avg_cost_r": 0.1504,
+            "net_r": -117.319
+          },
+          {
+            "month": "2026-06",
+            "era": "ERA_B",
+            "trades": 895,
+            "win_rate_pct": 34.41,
+            "expectancy_r": -0.22,
+            "avg_cost_r": 0.1407,
+            "net_r": -196.886
+          },
+          {
+            "month": "2026-07",
+            "era": "ERA_B",
+            "trades": 894,
+            "win_rate_pct": 35.91,
+            "expectancy_r": -0.1867,
+            "avg_cost_r": 0.1492,
+            "net_r": -166.915
+          },
+          {
+            "month": "2026-08",
+            "era": "ERA_B",
+            "trades": 369,
+            "win_rate_pct": 37.94,
+            "expectancy_r": -0.1064,
+            "avg_cost_r": 0.1487,
+            "net_r": -39.255
+          }
+        ]
+      }
+    },
+    "edge_verdict": {
+      "meets_preregistered_edge_rule": false,
+      "verdict": "NO_EDGE_FOUND",
+      "combined_1_0x_ci95_low": -0.105,
+      "combined_1_5x_exp_r": -0.1337
+    }
+  },
+  "V2_B0_Logistic6": {
+    "features": [
+      "ha_body_ratio",
+      "ema_trend_spread",
+      "h1_ema_trend",
+      "m5_rsi_norm",
+      "vwap_dist_atr",
+      "trajectory_efficiency"
+    ],
+    "metrics": {
+      "cost_1.0x": {
+        "ERA_A": {
+          "trades": 759,
+          "win_rate_pct": 39.53,
+          "expectancy_r": -0.0618,
+          "ci95_low": -0.1277,
+          "ci95_high": 0.0125,
+          "n_days": 29,
+          "avg_cost_r": 0.0841,
+          "profit_factor": 0.889,
+          "net_r": -46.89,
+          "max_drawdown_r": 65.93,
+          "long_trades": 606,
+          "long_expectancy_r": -0.0761,
+          "short_trades": 153,
+          "short_expectancy_r": -0.005
+        },
+        "ERA_B": {
+          "trades": 830,
+          "win_rate_pct": 40.84,
+          "expectancy_r": -0.0311,
+          "ci95_low": -0.1061,
+          "ci95_high": 0.0429,
+          "n_days": 24,
+          "avg_cost_r": 0.0606,
+          "profit_factor": 0.942,
+          "net_r": -25.779,
+          "max_drawdown_r": 44.281,
+          "long_trades": 751,
+          "long_expectancy_r": -0.0333,
+          "short_trades": 79,
+          "short_expectancy_r": -0.0095
+        },
+        "COMBINED": {
+          "trades": 1589,
+          "win_rate_pct": 40.21,
+          "expectancy_r": -0.0457,
+          "ci95_low": -0.0967,
+          "ci95_high": 0.0068,
+          "n_days": 53,
+          "avg_cost_r": 0.0718,
+          "profit_factor": 0.917,
+          "net_r": -72.669,
+          "max_drawdown_r": 95.591,
+          "long_trades": 1357,
+          "long_expectancy_r": -0.0524,
+          "short_trades": 232,
+          "short_expectancy_r": -0.0065
+        },
+        "monthly": [
+          {
+            "month": "2024-12",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-01",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-02",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-03",
+            "era": "ERA_A",
+            "trades": 8,
+            "win_rate_pct": 50.0,
+            "expectancy_r": 0.5413,
+            "avg_cost_r": 0.1034,
+            "net_r": 4.33
+          },
+          {
+            "month": "2025-04",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-05",
+            "era": "ERA_A",
+            "trades": 751,
+            "win_rate_pct": 39.41,
+            "expectancy_r": -0.0682,
+            "avg_cost_r": 0.0839,
+            "net_r": -51.22
+          },
+          {
+            "month": "2025-06",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-07",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-08",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-09",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-10",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-11",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-12",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-01",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-02",
+            "era": "ERA_B",
+            "trades": 830,
+            "win_rate_pct": 40.84,
+            "expectancy_r": -0.0311,
+            "avg_cost_r": 0.0606,
+            "net_r": -25.779
+          },
+          {
+            "month": "2026-03",
+            "era": "ERA_B",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-04",
+            "era": "ERA_B",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-05",
+            "era": "ERA_B",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-06",
+            "era": "ERA_B",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-07",
+            "era": "ERA_B",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-08",
+            "era": "ERA_B",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          }
+        ]
+      },
+      "cost_1.5x": {
+        "ERA_A": {
+          "trades": 770,
+          "win_rate_pct": 38.96,
+          "expectancy_r": -0.089,
+          "ci95_low": -0.1462,
+          "ci95_high": -0.0264,
+          "n_days": 29,
+          "avg_cost_r": 0.1269,
+          "profit_factor": 0.844,
+          "net_r": -68.495,
+          "max_drawdown_r": 84.942,
+          "long_trades": 611,
+          "long_expectancy_r": -0.0986,
+          "short_trades": 159,
+          "short_expectancy_r": -0.0518
+        },
+        "ERA_B": {
+          "trades": 842,
+          "win_rate_pct": 40.26,
+          "expectancy_r": -0.0619,
+          "ci95_low": -0.1343,
+          "ci95_high": 0.0094,
+          "n_days": 24,
+          "avg_cost_r": 0.0914,
+          "profit_factor": 0.888,
+          "net_r": -52.116,
+          "max_drawdown_r": 67.535,
+          "long_trades": 763,
+          "long_expectancy_r": -0.0648,
+          "short_trades": 79,
+          "short_expectancy_r": -0.0335
+        },
+        "COMBINED": {
+          "trades": 1612,
+          "win_rate_pct": 39.64,
+          "expectancy_r": -0.0748,
+          "ci95_low": -0.1222,
+          "ci95_high": -0.0273,
+          "n_days": 53,
+          "avg_cost_r": 0.1084,
+          "profit_factor": 0.867,
+          "net_r": -120.611,
+          "max_drawdown_r": 138.264,
+          "long_trades": 1374,
+          "long_expectancy_r": -0.0799,
+          "short_trades": 238,
+          "short_expectancy_r": -0.0457
+        },
+        "monthly": [
+          {
+            "month": "2024-12",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-01",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-02",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-03",
+            "era": "ERA_A",
+            "trades": 8,
+            "win_rate_pct": 50.0,
+            "expectancy_r": 0.528,
+            "avg_cost_r": 0.155,
+            "net_r": 4.224
+          },
+          {
+            "month": "2025-04",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-05",
+            "era": "ERA_A",
+            "trades": 762,
+            "win_rate_pct": 38.85,
+            "expectancy_r": -0.0954,
+            "avg_cost_r": 0.1266,
+            "net_r": -72.719
+          },
+          {
+            "month": "2025-06",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-07",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-08",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-09",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-10",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-11",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-12",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-01",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-02",
+            "era": "ERA_B",
+            "trades": 842,
+            "win_rate_pct": 40.26,
+            "expectancy_r": -0.0619,
+            "avg_cost_r": 0.0914,
+            "net_r": -52.116
+          },
+          {
+            "month": "2026-03",
+            "era": "ERA_B",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-04",
+            "era": "ERA_B",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-05",
+            "era": "ERA_B",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-06",
+            "era": "ERA_B",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-07",
+            "era": "ERA_B",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-08",
+            "era": "ERA_B",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          }
+        ]
+      },
+      "cost_2.0x": {
+        "ERA_A": {
+          "trades": 787,
+          "win_rate_pct": 37.1,
+          "expectancy_r": -0.1336,
+          "ci95_low": -0.1845,
+          "ci95_high": -0.0748,
+          "n_days": 29,
+          "avg_cost_r": 0.1698,
+          "profit_factor": 0.774,
+          "net_r": -105.161,
+          "max_drawdown_r": 115.802,
+          "long_trades": 623,
+          "long_expectancy_r": -0.1444,
+          "short_trades": 164,
+          "short_expectancy_r": -0.0928
+        },
+        "ERA_B": {
+          "trades": 857,
+          "win_rate_pct": 38.51,
+          "expectancy_r": -0.0963,
+          "ci95_low": -0.1723,
+          "ci95_high": -0.019,
+          "n_days": 24,
+          "avg_cost_r": 0.1219,
+          "profit_factor": 0.832,
+          "net_r": -82.53,
+          "max_drawdown_r": 95.391,
+          "long_trades": 775,
+          "long_expectancy_r": -0.0932,
+          "short_trades": 82,
+          "short_expectancy_r": -0.1259
+        },
+        "COMBINED": {
+          "trades": 1644,
+          "win_rate_pct": 37.83,
+          "expectancy_r": -0.1142,
+          "ci95_low": -0.163,
+          "ci95_high": -0.0649,
+          "n_days": 53,
+          "avg_cost_r": 0.1449,
+          "profit_factor": 0.804,
+          "net_r": -187.691,
+          "max_drawdown_r": 200.175,
+          "long_trades": 1398,
+          "long_expectancy_r": -0.116,
+          "short_trades": 246,
+          "short_expectancy_r": -0.1038
+        },
+        "monthly": [
+          {
+            "month": "2024-12",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-01",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-02",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-03",
+            "era": "ERA_A",
+            "trades": 8,
+            "win_rate_pct": 50.0,
+            "expectancy_r": 0.5148,
+            "avg_cost_r": 0.2067,
+            "net_r": 4.119
+          },
+          {
+            "month": "2025-04",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-05",
+            "era": "ERA_A",
+            "trades": 779,
+            "win_rate_pct": 36.97,
+            "expectancy_r": -0.1403,
+            "avg_cost_r": 0.1695,
+            "net_r": -109.279
+          },
+          {
+            "month": "2025-06",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-07",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-08",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-09",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-10",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-11",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-12",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-01",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-02",
+            "era": "ERA_B",
+            "trades": 857,
+            "win_rate_pct": 38.51,
+            "expectancy_r": -0.0963,
+            "avg_cost_r": 0.1219,
+            "net_r": -82.53
+          },
+          {
+            "month": "2026-03",
+            "era": "ERA_B",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-04",
+            "era": "ERA_B",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-05",
+            "era": "ERA_B",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-06",
+            "era": "ERA_B",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-07",
+            "era": "ERA_B",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-08",
+            "era": "ERA_B",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          }
+        ]
+      }
+    },
+    "validation_selections": [
+      {
+        "month": "2024-12",
+        "era": "ERA_A",
+        "selected_threshold": null,
+        "val_trades": 0,
+        "val_expectancy_r": 0.0
+      },
+      {
+        "month": "2025-01",
+        "era": "ERA_A",
+        "selected_threshold": null,
+        "val_trades": 0,
+        "val_expectancy_r": 0.0
+      },
+      {
+        "month": "2025-02",
+        "era": "ERA_A",
+        "selected_threshold": null,
+        "val_trades": 0,
+        "val_expectancy_r": 0.0
+      },
+      {
+        "month": "2025-03",
+        "era": "ERA_A",
+        "selected_threshold": 0.34,
+        "val_trades": 26,
+        "val_expectancy_r": 0.0455
+      },
+      {
+        "month": "2025-04",
+        "era": "ERA_A",
+        "selected_threshold": null,
+        "val_trades": 0,
+        "val_expectancy_r": 0.0
+      },
+      {
+        "month": "2025-05",
+        "era": "ERA_A",
+        "selected_threshold": 0.3,
+        "val_trades": 732,
+        "val_expectancy_r": 0.0093
+      },
+      {
+        "month": "2025-06",
+        "era": "ERA_A",
+        "selected_threshold": null,
+        "val_trades": 0,
+        "val_expectancy_r": 0.0
+      },
+      {
+        "month": "2025-07",
+        "era": "ERA_A",
+        "selected_threshold": null,
+        "val_trades": 0,
+        "val_expectancy_r": 0.0
+      },
+      {
+        "month": "2025-08",
+        "era": "ERA_A",
+        "selected_threshold": null,
+        "val_trades": 0,
+        "val_expectancy_r": 0.0
+      },
+      {
+        "month": "2025-09",
+        "era": "ERA_A",
+        "selected_threshold": null,
+        "val_trades": 0,
+        "val_expectancy_r": 0.0
+      },
+      {
+        "month": "2025-10",
+        "era": "ERA_A",
+        "selected_threshold": null,
+        "val_trades": 0,
+        "val_expectancy_r": 0.0
+      },
+      {
+        "month": "2025-11",
+        "era": "ERA_A",
+        "selected_threshold": null,
+        "val_trades": 0,
+        "val_expectancy_r": 0.0
+      },
+      {
+        "month": "2025-12",
+        "era": "ERA_A",
+        "selected_threshold": null,
+        "val_trades": 0,
+        "val_expectancy_r": 0.0
+      },
+      {
+        "month": "2026-01",
+        "era": "ERA_A",
+        "selected_threshold": null,
+        "val_trades": 0,
+        "val_expectancy_r": 0.0
+      },
+      {
+        "month": "2026-02",
+        "era": "ERA_B",
+        "selected_threshold": 0.3,
+        "val_trades": 898,
+        "val_expectancy_r": 0.0212
+      },
+      {
+        "month": "2026-03",
+        "era": "ERA_B",
+        "selected_threshold": null,
+        "val_trades": 0,
+        "val_expectancy_r": 0.0
+      },
+      {
+        "month": "2026-04",
+        "era": "ERA_B",
+        "selected_threshold": null,
+        "val_trades": 0,
+        "val_expectancy_r": 0.0
+      },
+      {
+        "month": "2026-05",
+        "era": "ERA_B",
+        "selected_threshold": null,
+        "val_trades": 0,
+        "val_expectancy_r": 0.0
+      },
+      {
+        "month": "2026-06",
+        "era": "ERA_B",
+        "selected_threshold": null,
+        "val_trades": 0,
+        "val_expectancy_r": 0.0
+      },
+      {
+        "month": "2026-07",
+        "era": "ERA_B",
+        "selected_threshold": null,
+        "val_trades": 0,
+        "val_expectancy_r": 0.0
+      },
+      {
+        "month": "2026-08",
+        "era": "ERA_B",
+        "selected_threshold": null,
+        "val_trades": 0,
+        "val_expectancy_r": 0.0
+      }
+    ],
+    "ranking_diagnostics": {
+      "ERA_A": {
+        "buy": {
+          "n_bars": 271650,
+          "roc_auc": 0.5049,
+          "avg_net_r": -0.0692,
+          "top_decile_net_r": -0.0521,
+          "top_decile_lift_r": 0.0171,
+          "top_decile_pos_rate_pct": 31.72,
+          "overall_pos_rate_pct": 31.07
+        },
+        "sell": {
+          "n_bars": 271650,
+          "roc_auc": 0.5114,
+          "avg_net_r": -0.1063,
+          "top_decile_net_r": -0.0821,
+          "top_decile_lift_r": 0.0242,
+          "top_decile_pos_rate_pct": 29.8,
+          "overall_pos_rate_pct": 28.7
+        }
+      },
+      "ERA_B": {
+        "buy": {
+          "n_bars": 135689,
+          "roc_auc": 0.4977,
+          "avg_net_r": -0.1133,
+          "top_decile_net_r": -0.1385,
+          "top_decile_lift_r": -0.0252,
+          "top_decile_pos_rate_pct": 28.72,
+          "overall_pos_rate_pct": 29.14
+        },
+        "sell": {
+          "n_bars": 135689,
+          "roc_auc": 0.496,
+          "avg_net_r": -0.0155,
+          "top_decile_net_r": -0.0918,
+          "top_decile_lift_r": -0.0764,
+          "top_decile_pos_rate_pct": 29.87,
+          "overall_pos_rate_pct": 32.21
+        }
+      },
+      "COMBINED": {
+        "buy": {
+          "n_bars": 407339,
+          "roc_auc": 0.4976,
+          "avg_net_r": -0.0839,
+          "top_decile_net_r": -0.1141,
+          "top_decile_lift_r": -0.0302,
+          "top_decile_pos_rate_pct": 29.44,
+          "overall_pos_rate_pct": 30.43
+        },
+        "sell": {
+          "n_bars": 407339,
+          "roc_auc": 0.5153,
+          "avg_net_r": -0.076,
+          "top_decile_net_r": -0.0739,
+          "top_decile_lift_r": 0.0021,
+          "top_decile_pos_rate_pct": 30.32,
+          "overall_pos_rate_pct": 29.87
+        }
+      }
+    },
+    "paired_vs_A_1_0x": {
+      "ERA_A": {
+        "diff_r": 0.0341,
+        "ci95_low": -0.0378,
+        "ci95_high": 0.1146,
+        "n_days": 363
+      },
+      "ERA_B": {
+        "diff_r": 0.0392,
+        "ci95_low": -0.0423,
+        "ci95_high": 0.1208,
+        "n_days": 166
+      },
+      "COMBINED": {
+        "diff_r": 0.0419,
+        "ci95_low": -0.012,
+        "ci95_high": 0.0973,
+        "n_days": 529
+      },
+      "months_improved": "20/21",
+      "months_improved_pct": 95.2
+    },
+    "edge_verdict": {
+      "meets_preregistered_edge_rule": false,
+      "verdict": "NO_EDGE_FOUND",
+      "combined_1_0x_ci95_low": -0.0967,
+      "combined_1_5x_exp_r": -0.0748
+    }
+  },
+  "V3_B_LightGBM32": {
+    "n_features": 32,
+    "metrics": {
+      "cost_1.0x": {
+        "ERA_A": {
+          "trades": 540,
+          "win_rate_pct": 37.96,
+          "expectancy_r": -0.0483,
+          "ci95_low": -0.1413,
+          "ci95_high": 0.0494,
+          "n_days": 66,
+          "avg_cost_r": 0.0832,
+          "profit_factor": 0.917,
+          "net_r": -26.103,
+          "max_drawdown_r": 46.851,
+          "long_trades": 215,
+          "long_expectancy_r": -0.021,
+          "short_trades": 325,
+          "short_expectancy_r": -0.0664
+        },
+        "ERA_B": {
+          "trades": 1499,
+          "win_rate_pct": 35.89,
+          "expectancy_r": -0.1311,
+          "ci95_low": -0.1782,
+          "ci95_high": -0.0831,
+          "n_days": 80,
+          "avg_cost_r": 0.0632,
+          "profit_factor": 0.777,
+          "net_r": -196.554,
+          "max_drawdown_r": 221.974,
+          "long_trades": 1280,
+          "long_expectancy_r": -0.1435,
+          "short_trades": 219,
+          "short_expectancy_r": -0.059
+        },
+        "COMBINED": {
+          "trades": 2039,
+          "win_rate_pct": 36.44,
+          "expectancy_r": -0.1092,
+          "ci95_low": -0.1521,
+          "ci95_high": -0.0644,
+          "n_days": 146,
+          "avg_cost_r": 0.0685,
+          "profit_factor": 0.814,
+          "net_r": -222.657,
+          "max_drawdown_r": 241.096,
+          "long_trades": 1495,
+          "long_expectancy_r": -0.1259,
+          "short_trades": 544,
+          "short_expectancy_r": -0.0634
+        },
+        "monthly": [
+          {
+            "month": "2024-12",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-01",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-02",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-03",
+            "era": "ERA_A",
+            "trades": 96,
+            "win_rate_pct": 35.42,
+            "expectancy_r": -0.0063,
+            "avg_cost_r": 0.0923,
+            "net_r": -0.601
+          },
+          {
+            "month": "2025-04",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-05",
+            "era": "ERA_A",
+            "trades": 364,
+            "win_rate_pct": 36.81,
+            "expectancy_r": -0.0997,
+            "avg_cost_r": 0.0843,
+            "net_r": -36.299
+          },
+          {
+            "month": "2025-06",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-07",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-08",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-09",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-10",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-11",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-12",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-01",
+            "era": "ERA_A",
+            "trades": 80,
+            "win_rate_pct": 46.25,
+            "expectancy_r": 0.135,
+            "avg_cost_r": 0.0669,
+            "net_r": 10.798
+          },
+          {
+            "month": "2026-02",
+            "era": "ERA_B",
+            "trades": 374,
+            "win_rate_pct": 37.7,
+            "expectancy_r": -0.0737,
+            "avg_cost_r": 0.0636,
+            "net_r": -27.56
+          },
+          {
+            "month": "2026-03",
+            "era": "ERA_B",
+            "trades": 949,
+            "win_rate_pct": 35.83,
+            "expectancy_r": -0.151,
+            "avg_cost_r": 0.0619,
+            "net_r": -143.316
+          },
+          {
+            "month": "2026-04",
+            "era": "ERA_B",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-05",
+            "era": "ERA_B",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-06",
+            "era": "ERA_B",
+            "trades": 116,
+            "win_rate_pct": 29.31,
+            "expectancy_r": -0.2334,
+            "avg_cost_r": 0.0653,
+            "net_r": -27.072
+          },
+          {
+            "month": "2026-07",
+            "era": "ERA_B",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-08",
+            "era": "ERA_B",
+            "trades": 60,
+            "win_rate_pct": 38.33,
+            "expectancy_r": 0.0232,
+            "avg_cost_r": 0.0787,
+            "net_r": 1.392
+          }
+        ]
+      },
+      "cost_1.5x": {
+        "ERA_A": {
+          "trades": 549,
+          "win_rate_pct": 35.88,
+          "expectancy_r": -0.1025,
+          "ci95_low": -0.1959,
+          "ci95_high": -0.0012,
+          "n_days": 66,
+          "avg_cost_r": 0.1254,
+          "profit_factor": 0.831,
+          "net_r": -56.286,
+          "max_drawdown_r": 74.767,
+          "long_trades": 218,
+          "long_expectancy_r": -0.0791,
+          "short_trades": 331,
+          "short_expectancy_r": -0.118
+        },
+        "ERA_B": {
+          "trades": 1517,
+          "win_rate_pct": 35.2,
+          "expectancy_r": -0.1532,
+          "ci95_low": -0.201,
+          "ci95_high": -0.1059,
+          "n_days": 80,
+          "avg_cost_r": 0.0951,
+          "profit_factor": 0.745,
+          "net_r": -232.398,
+          "max_drawdown_r": 255.794,
+          "long_trades": 1293,
+          "long_expectancy_r": -0.1661,
+          "short_trades": 224,
+          "short_expectancy_r": -0.0789
+        },
+        "COMBINED": {
+          "trades": 2066,
+          "win_rate_pct": 35.38,
+          "expectancy_r": -0.1397,
+          "ci95_low": -0.1837,
+          "ci95_high": -0.0956,
+          "n_days": 146,
+          "avg_cost_r": 0.1032,
+          "profit_factor": 0.768,
+          "net_r": -288.685,
+          "max_drawdown_r": 304.993,
+          "long_trades": 1511,
+          "long_expectancy_r": -0.1535,
+          "short_trades": 555,
+          "short_expectancy_r": -0.1022
+        },
+        "monthly": [
+          {
+            "month": "2024-12",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-01",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-02",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-03",
+            "era": "ERA_A",
+            "trades": 97,
+            "win_rate_pct": 34.02,
+            "expectancy_r": -0.0593,
+            "avg_cost_r": 0.1386,
+            "net_r": -5.75
+          },
+          {
+            "month": "2025-04",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-05",
+            "era": "ERA_A",
+            "trades": 372,
+            "win_rate_pct": 34.68,
+            "expectancy_r": -0.1605,
+            "avg_cost_r": 0.1272,
+            "net_r": -59.699
+          },
+          {
+            "month": "2025-06",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-07",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-08",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-09",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-10",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-11",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-12",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-01",
+            "era": "ERA_A",
+            "trades": 80,
+            "win_rate_pct": 43.75,
+            "expectancy_r": 0.1145,
+            "avg_cost_r": 0.1007,
+            "net_r": 9.163
+          },
+          {
+            "month": "2026-02",
+            "era": "ERA_B",
+            "trades": 379,
+            "win_rate_pct": 37.73,
+            "expectancy_r": -0.0945,
+            "avg_cost_r": 0.0958,
+            "net_r": -35.828
+          },
+          {
+            "month": "2026-03",
+            "era": "ERA_B",
+            "trades": 961,
+            "win_rate_pct": 34.76,
+            "expectancy_r": -0.1757,
+            "avg_cost_r": 0.093,
+            "net_r": -168.87
+          },
+          {
+            "month": "2026-04",
+            "era": "ERA_B",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-05",
+            "era": "ERA_B",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-06",
+            "era": "ERA_B",
+            "trades": 116,
+            "win_rate_pct": 29.31,
+            "expectancy_r": -0.2357,
+            "avg_cost_r": 0.0982,
+            "net_r": -27.339
+          },
+          {
+            "month": "2026-07",
+            "era": "ERA_B",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-08",
+            "era": "ERA_B",
+            "trades": 61,
+            "win_rate_pct": 37.7,
+            "expectancy_r": -0.0059,
+            "avg_cost_r": 0.119,
+            "net_r": -0.361
+          }
+        ]
+      },
+      "cost_2.0x": {
+        "ERA_A": {
+          "trades": 561,
+          "win_rate_pct": 34.94,
+          "expectancy_r": -0.1491,
+          "ci95_low": -0.2413,
+          "ci95_high": -0.0489,
+          "n_days": 66,
+          "avg_cost_r": 0.168,
+          "profit_factor": 0.763,
+          "net_r": -83.619,
+          "max_drawdown_r": 93.898,
+          "long_trades": 221,
+          "long_expectancy_r": -0.1381,
+          "short_trades": 340,
+          "short_expectancy_r": -0.1562
+        },
+        "ERA_B": {
+          "trades": 1546,
+          "win_rate_pct": 34.41,
+          "expectancy_r": -0.1805,
+          "ci95_low": -0.2254,
+          "ci95_high": -0.1349,
+          "n_days": 80,
+          "avg_cost_r": 0.1269,
+          "profit_factor": 0.707,
+          "net_r": -279.017,
+          "max_drawdown_r": 299.026,
+          "long_trades": 1319,
+          "long_expectancy_r": -0.1943,
+          "short_trades": 227,
+          "short_expectancy_r": -0.1002
+        },
+        "COMBINED": {
+          "trades": 2107,
+          "win_rate_pct": 34.55,
+          "expectancy_r": -0.1721,
+          "ci95_low": -0.2147,
+          "ci95_high": -0.1289,
+          "n_days": 146,
+          "avg_cost_r": 0.1378,
+          "profit_factor": 0.722,
+          "net_r": -362.636,
+          "max_drawdown_r": 372.245,
+          "long_trades": 1540,
+          "long_expectancy_r": -0.1862,
+          "short_trades": 567,
+          "short_expectancy_r": -0.1338
+        },
+        "monthly": [
+          {
+            "month": "2024-12",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-01",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-02",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-03",
+            "era": "ERA_A",
+            "trades": 97,
+            "win_rate_pct": 32.99,
+            "expectancy_r": -0.1032,
+            "avg_cost_r": 0.1855,
+            "net_r": -10.009
+          },
+          {
+            "month": "2025-04",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-05",
+            "era": "ERA_A",
+            "trades": 384,
+            "win_rate_pct": 33.85,
+            "expectancy_r": -0.2067,
+            "avg_cost_r": 0.1706,
+            "net_r": -79.355
+          },
+          {
+            "month": "2025-06",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-07",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-08",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-09",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-10",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-11",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2025-12",
+            "era": "ERA_A",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-01",
+            "era": "ERA_A",
+            "trades": 80,
+            "win_rate_pct": 42.5,
+            "expectancy_r": 0.0718,
+            "avg_cost_r": 0.134,
+            "net_r": 5.745
+          },
+          {
+            "month": "2026-02",
+            "era": "ERA_B",
+            "trades": 387,
+            "win_rate_pct": 36.69,
+            "expectancy_r": -0.126,
+            "avg_cost_r": 0.1278,
+            "net_r": -48.761
+          },
+          {
+            "month": "2026-03",
+            "era": "ERA_B",
+            "trades": 978,
+            "win_rate_pct": 34.05,
+            "expectancy_r": -0.2023,
+            "avg_cost_r": 0.1239,
+            "net_r": -197.857
+          },
+          {
+            "month": "2026-04",
+            "era": "ERA_B",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-05",
+            "era": "ERA_B",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-06",
+            "era": "ERA_B",
+            "trades": 118,
+            "win_rate_pct": 29.66,
+            "expectancy_r": -0.2396,
+            "avg_cost_r": 0.1311,
+            "net_r": -28.279
+          },
+          {
+            "month": "2026-07",
+            "era": "ERA_B",
+            "trades": 0,
+            "win_rate_pct": 0.0,
+            "expectancy_r": 0.0,
+            "avg_cost_r": 0.0,
+            "net_r": 0.0
+          },
+          {
+            "month": "2026-08",
+            "era": "ERA_B",
+            "trades": 63,
+            "win_rate_pct": 34.92,
+            "expectancy_r": -0.0654,
+            "avg_cost_r": 0.16,
+            "net_r": -4.12
+          }
+        ]
+      }
+    },
+    "validation_selections": [
+      {
+        "month": "2024-12",
+        "era": "ERA_A",
+        "selected_threshold": null,
+        "val_trades": 0,
+        "val_expectancy_r": 0.0
+      },
+      {
+        "month": "2025-01",
+        "era": "ERA_A",
+        "selected_threshold": null,
+        "val_trades": 0,
+        "val_expectancy_r": 0.0
+      },
+      {
+        "month": "2025-02",
+        "era": "ERA_A",
+        "selected_threshold": null,
+        "val_trades": 0,
+        "val_expectancy_r": 0.0
+      },
+      {
+        "month": "2025-03",
+        "era": "ERA_A",
+        "selected_threshold": 0.34,
+        "val_trades": 81,
+        "val_expectancy_r": 0.1337
+      },
+      {
+        "month": "2025-04",
+        "era": "ERA_A",
+        "selected_threshold": null,
+        "val_trades": 0,
+        "val_expectancy_r": 0.0
+      },
+      {
+        "month": "2025-05",
+        "era": "ERA_A",
+        "selected_threshold": 0.3,
+        "val_trades": 327,
+        "val_expectancy_r": 0.0358
+      },
+      {
+        "month": "2025-06",
+        "era": "ERA_A",
+        "selected_threshold": null,
+        "val_trades": 0,
+        "val_expectancy_r": 0.0
+      },
+      {
+        "month": "2025-07",
+        "era": "ERA_A",
+        "selected_threshold": null,
+        "val_trades": 0,
+        "val_expectancy_r": 0.0
+      },
+      {
+        "month": "2025-08",
+        "era": "ERA_A",
+        "selected_threshold": null,
+        "val_trades": 0,
+        "val_expectancy_r": 0.0
+      },
+      {
+        "month": "2025-09",
+        "era": "ERA_A",
+        "selected_threshold": null,
+        "val_trades": 0,
+        "val_expectancy_r": 0.0
+      },
+      {
+        "month": "2025-10",
+        "era": "ERA_A",
+        "selected_threshold": null,
+        "val_trades": 0,
+        "val_expectancy_r": 0.0
+      },
+      {
+        "month": "2025-11",
+        "era": "ERA_A",
+        "selected_threshold": null,
+        "val_trades": 0,
+        "val_expectancy_r": 0.0
+      },
+      {
+        "month": "2025-12",
+        "era": "ERA_A",
+        "selected_threshold": null,
+        "val_trades": 0,
+        "val_expectancy_r": 0.0
+      },
+      {
+        "month": "2026-01",
+        "era": "ERA_A",
+        "selected_threshold": 0.34,
+        "val_trades": 53,
+        "val_expectancy_r": 0.135
+      },
+      {
+        "month": "2026-02",
+        "era": "ERA_B",
+        "selected_threshold": 0.34,
+        "val_trades": 397,
+        "val_expectancy_r": 0.0279
+      },
+      {
+        "month": "2026-03",
+        "era": "ERA_B",
+        "selected_threshold": 0.3,
+        "val_trades": 850,
+        "val_expectancy_r": 0.0062
+      },
+      {
+        "month": "2026-04",
+        "era": "ERA_B",
+        "selected_threshold": null,
+        "val_trades": 0,
+        "val_expectancy_r": 0.0
+      },
+      {
+        "month": "2026-05",
+        "era": "ERA_B",
+        "selected_threshold": null,
+        "val_trades": 0,
+        "val_expectancy_r": 0.0
+      },
+      {
+        "month": "2026-06",
+        "era": "ERA_B",
+        "selected_threshold": 0.38,
+        "val_trades": 107,
+        "val_expectancy_r": 0.0686
+      },
+      {
+        "month": "2026-07",
+        "era": "ERA_B",
+        "selected_threshold": null,
+        "val_trades": 0,
+        "val_expectancy_r": 0.0
+      },
+      {
+        "month": "2026-08",
+        "era": "ERA_B",
+        "selected_threshold": 0.34,
+        "val_trades": 112,
+        "val_expectancy_r": 0.0908
+      }
+    ],
+    "ranking_diagnostics": {
+      "ERA_A": {
+        "buy": {
+          "n_bars": 271650,
+          "roc_auc": 0.504,
+          "avg_net_r": -0.0692,
+          "top_decile_net_r": -0.053,
+          "top_decile_lift_r": 0.0162,
+          "top_decile_pos_rate_pct": 32.32,
+          "overall_pos_rate_pct": 31.07
+        },
+        "sell": {
+          "n_bars": 271650,
+          "roc_auc": 0.5112,
+          "avg_net_r": -0.1063,
+          "top_decile_net_r": -0.1096,
+          "top_decile_lift_r": -0.0034,
+          "top_decile_pos_rate_pct": 29.57,
+          "overall_pos_rate_pct": 28.7
+        }
+      },
+      "ERA_B": {
+        "buy": {
+          "n_bars": 135689,
+          "roc_auc": 0.5143,
+          "avg_net_r": -0.1133,
+          "top_decile_net_r": -0.0729,
+          "top_decile_lift_r": 0.0404,
+          "top_decile_pos_rate_pct": 31.37,
+          "overall_pos_rate_pct": 29.14
+        },
+        "sell": {
+          "n_bars": 135689,
+          "roc_auc": 0.5078,
+          "avg_net_r": -0.0155,
+          "top_decile_net_r": 0.0064,
+          "top_decile_lift_r": 0.0218,
+          "top_decile_pos_rate_pct": 33.38,
+          "overall_pos_rate_pct": 32.21
+        }
+      },
+      "COMBINED": {
+        "buy": {
+          "n_bars": 407339,
+          "roc_auc": 0.5036,
+          "avg_net_r": -0.0839,
+          "top_decile_net_r": -0.0934,
+          "top_decile_lift_r": -0.0095,
+          "top_decile_pos_rate_pct": 30.21,
+          "overall_pos_rate_pct": 30.43
+        },
+        "sell": {
+          "n_bars": 407339,
+          "roc_auc": 0.5165,
+          "avg_net_r": -0.076,
+          "top_decile_net_r": -0.0446,
+          "top_decile_lift_r": 0.0314,
+          "top_decile_pos_rate_pct": 31.86,
+          "overall_pos_rate_pct": 29.87
+        }
+      }
+    },
+    "paired_vs_A_1_0x": {
+      "ERA_A": {
+        "diff_r": 0.0475,
+        "ci95_low": -0.0498,
+        "ci95_high": 0.1485,
+        "n_days": 363
+      },
+      "ERA_B": {
+        "diff_r": -0.0608,
+        "ci95_low": -0.1174,
+        "ci95_high": -0.0029,
+        "n_days": 166
+      },
+      "COMBINED": {
+        "diff_r": -0.0215,
+        "ci95_low": -0.0677,
+        "ci95_high": 0.0262,
+        "n_days": 529
+      },
+      "months_improved": "17/21",
+      "months_improved_pct": 81.0
+    },
+    "paired_vs_B0_1_0x": {
+      "ERA_A": {
+        "diff_r": 0.0134,
+        "ci95_low": -0.1095,
+        "ci95_high": 0.1308,
+        "n_days": 68
+      },
+      "ERA_B": {
+        "diff_r": -0.1001,
+        "ci95_low": -0.184,
+        "ci95_high": -0.0201,
+        "n_days": 84
+      },
+      "COMBINED": {
+        "diff_r": -0.0635,
+        "ci95_low": -0.128,
+        "ci95_high": -0.001,
+        "n_days": 152
+      },
+      "months_improved": "2/21",
+      "months_improved_pct": 9.5
+    },
+    "edge_verdict": {
+      "meets_preregistered_edge_rule": false,
+      "verdict": "NO_EDGE_FOUND",
+      "combined_1_0x_ci95_low": -0.1521,
+      "combined_1_5x_exp_r": -0.1397
+    }
+  },
+  "preregistered_experiments_md_sha16": "3a453acc8efea51f",
+  "holdout_access_log_exists": false
+}
