@@ -79,6 +79,38 @@ class AmbiguousTargetError(RuntimeError):
         )
 
 
+class ContinuityError(ValueError):
+    """Typed error raised in pricing_v2 when an active trade hits an unresolved data gap or coverage defect.
+
+    Subclasses `ValueError` for backward compatibility with callers/tests catching `ValueError`,
+    while exposing structured metadata identifying the exact path, defect reason, bar index,
+    and timestamps of the first unresolved gap.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        path: str,
+        reason: str,
+        bar_idx: int | None = None,
+        expected_time: Any = None,
+        actual_time: Any = None,
+        decision_time: Any = None,
+        fill_time: Any = None,
+        first_gap_time: Any = None,
+    ) -> None:
+        self.path = str(path)
+        self.reason = str(reason)
+        self.bar_idx = None if bar_idx is None else int(bar_idx)
+        self.expected_time = expected_time
+        self.actual_time = actual_time
+        self.decision_time = decision_time
+        self.fill_time = fill_time
+        self.first_gap_time = first_gap_time if first_gap_time is not None else expected_time
+        super().__init__(message)
+
+
 def resolve_v2_require_observed(
     pricing_version: PricingVersion,
     require_observed_quotes: bool | None,
@@ -112,6 +144,7 @@ def validate_v2_fill_bar_continuity(
     fill_idx: int,
     bar_minutes: int,
     path: str,
+    open_quote_duplicates: np.ndarray | None = None,
 ) -> None:
     """Verify the expected next-bar fill bucket exists and supplies opening quotes at the expected open time.
 
@@ -121,33 +154,194 @@ def validate_v2_fill_bar_continuity(
     if bar_times is None:
         return
     if fill_idx < 0 or fill_idx >= len(bar_times):
-        raise ValueError(f"pricing_v2[{path}]: fill_idx={fill_idx} out of range for signal_idx={signal_idx}.")
+        raise ContinuityError(
+            f"pricing_v2[{path}]: fill_idx={fill_idx} out of range for signal_idx={signal_idx}.",
+            path=path,
+            reason="fill_out_of_range",
+            bar_idx=fill_idx,
+            decision_time=bar_times.iloc[signal_idx] if 0 <= signal_idx < len(bar_times) else None,
+        )
 
+    dec_ts = pd.Timestamp(bar_times.iloc[signal_idx])
     if bar_close_times is not None:
         expected_fill = pd.Timestamp(bar_close_times.iloc[signal_idx])
     else:
-        expected_fill = pd.Timestamp(bar_times.iloc[signal_idx]) + pd.Timedelta(minutes=int(bar_minutes))
+        expected_fill = dec_ts + pd.Timedelta(minutes=int(bar_minutes))
 
     actual_fill = pd.Timestamp(bar_times.iloc[fill_idx])
     if actual_fill != expected_fill:
         mins_left = minutes_until_scheduled_break(expected_fill.to_pydatetime())
         if mins_left <= 0.0:
-            raise ValueError(
+            raise ContinuityError(
                 f"pricing_v2[{path}]: scheduled session gap at expected fill time {expected_fill} "
-                f"(signal_idx={signal_idx}, fill_idx={fill_idx} jumped to {actual_fill})."
+                f"(signal_idx={signal_idx}, fill_idx={fill_idx} jumped to {actual_fill}).",
+                path=path,
+                reason="scheduled_session_gap",
+                bar_idx=fill_idx,
+                expected_time=expected_fill,
+                actual_time=actual_fill,
+                decision_time=dec_ts,
+                fill_time=actual_fill,
+                first_gap_time=expected_fill,
             )
-        raise ValueError(
+        raise ContinuityError(
             f"pricing_v2[{path}]: missing fill bucket at expected fill time {expected_fill} during open session "
-            f"(signal_idx={signal_idx}, fill_idx={fill_idx} jumped to {actual_fill})."
+            f"(signal_idx={signal_idx}, fill_idx={fill_idx} jumped to {actual_fill}).",
+            path=path,
+            reason="missing_open_session_bar",
+            bar_idx=fill_idx,
+            expected_time=expected_fill,
+            actual_time=actual_fill,
+            decision_time=dec_ts,
+            fill_time=actual_fill,
+            first_gap_time=expected_fill,
         )
 
     if open_quote_times is not None:
         actual_oq = pd.Timestamp(open_quote_times.iloc[fill_idx])
         if pd.isna(actual_oq) or actual_oq != expected_fill:
-            raise ValueError(
+            raise ContinuityError(
                 f"pricing_v2[{path}]: fill bar {fill_idx} opening quote timestamp {actual_oq} != "
-                f"expected fill time {expected_fill} (missing opening M1 row — refusing backdated quote)."
+                f"expected fill time {expected_fill} (missing opening M1 row — refusing backdated quote).",
+                path=path,
+                reason="backdated_open_quote",
+                bar_idx=fill_idx,
+                expected_time=expected_fill,
+                actual_time=actual_oq,
+                decision_time=dec_ts,
+                fill_time=actual_fill,
+                first_gap_time=expected_fill,
             )
+
+    if open_quote_duplicates is not None and bool(open_quote_duplicates[fill_idx]):
+        raise ContinuityError(
+            f"pricing_v2[{path}]: fill bar {fill_idx} has duplicate opening M1 timestamp at {expected_fill}.",
+            path=path,
+            reason="duplicate_open_quote",
+            bar_idx=fill_idx,
+            expected_time=expected_fill,
+            actual_time=expected_fill,
+            decision_time=dec_ts,
+            fill_time=actual_fill,
+            first_gap_time=expected_fill,
+        )
+
+
+def validate_v2_holding_bar_continuity(
+    *,
+    bar_times: pd.Series | None,
+    bar_close_times: pd.Series | None,
+    open_quote_times: pd.Series | None,
+    prev_bar_idx: int,
+    curr_bar_idx: int,
+    bar_minutes: int,
+    path: str,
+    decision_time: Any = None,
+    fill_time: Any = None,
+    open_quote_duplicates: np.ndarray | None = None,
+) -> None:
+    """Verify exact bar-to-bar timestamp continuity for an active trade BEFORE reading bar `curr_bar_idx`.
+
+    Distinguishes scheduled session closures from missing open-session data, and rejects
+    missing or duplicated opening quotes on subsequent holding bars.
+    """
+    if bar_times is None:
+        return
+    if curr_bar_idx < 0 or curr_bar_idx >= len(bar_times):
+        raise ContinuityError(
+            f"pricing_v2[{path}]: holding bar_idx={curr_bar_idx} out of range.",
+            path=path,
+            reason="holding_bar_out_of_range",
+            bar_idx=curr_bar_idx,
+            decision_time=decision_time,
+            fill_time=fill_time,
+        )
+
+    if bar_close_times is not None:
+        expected_ts = pd.Timestamp(bar_close_times.iloc[prev_bar_idx])
+    else:
+        expected_ts = pd.Timestamp(bar_times.iloc[prev_bar_idx]) + pd.Timedelta(minutes=int(bar_minutes))
+
+    actual_ts = pd.Timestamp(bar_times.iloc[curr_bar_idx])
+    if actual_ts != expected_ts:
+        mins_left = minutes_until_scheduled_break(expected_ts.to_pydatetime())
+        if mins_left <= 0.0:
+            raise ContinuityError(
+                f"pricing_v2[{path}]: scheduled session gap while holding trade at expected bar {expected_ts} "
+                f"(prev_idx={prev_bar_idx}, curr_idx={curr_bar_idx} jumped to {actual_ts}).",
+                path=path,
+                reason="scheduled_session_gap",
+                bar_idx=curr_bar_idx,
+                expected_time=expected_ts,
+                actual_time=actual_ts,
+                decision_time=decision_time,
+                fill_time=fill_time,
+                first_gap_time=expected_ts,
+            )
+        raise ContinuityError(
+            f"pricing_v2[{path}]: missing holding bar at expected time {expected_ts} during open session "
+            f"(prev_idx={prev_bar_idx}, curr_idx={curr_bar_idx} jumped to {actual_ts}).",
+            path=path,
+            reason="missing_open_session_bar",
+            bar_idx=curr_bar_idx,
+            expected_time=expected_ts,
+            actual_time=actual_ts,
+            decision_time=decision_time,
+            fill_time=fill_time,
+            first_gap_time=expected_ts,
+        )
+
+    if open_quote_times is not None:
+        actual_oq = pd.Timestamp(open_quote_times.iloc[curr_bar_idx])
+        if pd.isna(actual_oq) or actual_oq != expected_ts:
+            raise ContinuityError(
+                f"pricing_v2[{path}]: holding bar {curr_bar_idx} opening quote timestamp {actual_oq} != "
+                f"expected bar open {expected_ts} (missing opening M1 row during holding period).",
+                path=path,
+                reason="missing_open_minute",
+                bar_idx=curr_bar_idx,
+                expected_time=expected_ts,
+                actual_time=actual_oq,
+                decision_time=decision_time,
+                fill_time=fill_time,
+                first_gap_time=expected_ts,
+            )
+
+    if open_quote_duplicates is not None and bool(open_quote_duplicates[curr_bar_idx]):
+        raise ContinuityError(
+            f"pricing_v2[{path}]: holding bar {curr_bar_idx} has duplicate opening M1 timestamp at {expected_ts}.",
+            path=path,
+            reason="duplicate_open_quote",
+            bar_idx=curr_bar_idx,
+            expected_time=expected_ts,
+            actual_time=expected_ts,
+            decision_time=decision_time,
+            fill_time=fill_time,
+            first_gap_time=expected_ts,
+        )
+
+
+def is_v2_bar_incomplete(
+    *,
+    bar_idx: int,
+    bucket_coverage_status: np.ndarray | None,
+    is_partial: np.ndarray | None,
+    bar_close_times: pd.Series | None,
+    close_quote_times: pd.Series | None,
+) -> bool:
+    """Return True if bar `bar_idx` is incomplete or has any UTC minute-grid coverage defect."""
+    if bucket_coverage_status is not None:
+        st = str(bucket_coverage_status[bar_idx])
+        if st != "complete":
+            return True
+    if is_partial is not None and bool(is_partial[bar_idx]):
+        return True
+    if bar_close_times is not None and close_quote_times is not None:
+        c_ts = pd.Timestamp(bar_close_times.iloc[bar_idx])
+        cq_ts = pd.Timestamp(close_quote_times.iloc[bar_idx])
+        if pd.isna(cq_ts) or (c_ts - cq_ts) > pd.Timedelta(minutes=1):
+            return True
+    return False
 
 
 def evaluate_v2_sell_tp_bound(
@@ -161,20 +355,18 @@ def evaluate_v2_sell_tp_bound(
     decision_time: Any = None,
     fill_time: Any = None,
     bar_time: Any = None,
-    eps: float = V2_PRICE_EPS,
+    eps: float = 0.0,
 ) -> str:
-    """Shared pricing_v2 SELL TP bounded decision rule (`NO_HIT` | `HIT` | raises).
+    """Shared pricing_v2 SELL TP strict bounded decision rule (`NO_HIT` | `HIT` | raises).
 
-    Precision policy (`V2_PRICE_EPS = 1e-12`, IEEE-754 float64 tolerance):
+    Strict stored-bounds comparison policy (ZERO epsilon subtraction from `U` or `L`):
       - Unsupported mixed-floor / stress bars -> `NotImplementedError`.
-      - Non-finite or inconsistent bounds (`L > U + eps`) -> `ValueError`.
-      - `TP < L - eps` -> `"NO_HIT"` (definite miss).
-      - Exact point (`U <= L + eps`): if `U > L` and `tp < U`, raises `AmbiguousTargetError`
-        (never rounds sub-epsilon uncertainty into a hit); else `tp >= U - eps` -> `"HIT"`.
-      - Non-degenerate interval (`U > L + eps`):
-          * `tp >= U - eps` -> `"HIT"` (definite hit; only IEEE-754 noise at `TP == U`).
-          * `L - eps <= tp < U - eps` -> raises `AmbiguousTargetError`.
+      - Non-finite or inconsistent bounds (`L > U`) -> `ValueError`.
+      - `tp < L` -> `"NO_HIT"` (definite miss).
+      - `tp >= U` -> `"HIT"` (definite hit).
+      - Every other value (`L <= tp < U`, non-empty iff `L < U`) -> raises `AmbiguousTargetError`.
     """
+    _ = eps  # preserved in signature for backward compatibility; comparisons are strictly exact
     if intrabar_status in UNSUPPORTED_INTRABAR_STATUSES:
         raise NotImplementedError(
             f"pricing_v2[{path}]: SELL intrabar TP check at bar {bar_idx} is unsupported "
@@ -185,38 +377,16 @@ def evaluate_v2_sell_tp_bound(
             f"pricing_v2[{path}]: missing/invalid ask_low bounds at bar {bar_idx} "
             f"(L={lower_bound!r}, U={upper_bound!r}, status={intrabar_status!r})."
         )
-    if lower_bound > upper_bound + eps:
+    if lower_bound > upper_bound:
         raise ValueError(
             f"pricing_v2[{path}]: inconsistent ask_low bounds at bar {bar_idx} "
-            f"(L={lower_bound:.8f} > U={upper_bound:.8f})."
+            f"(L={lower_bound:.16g} > U={upper_bound:.16g})."
         )
 
-    if tp < lower_bound - eps:
+    if tp < lower_bound:
         return "NO_HIT"
 
-    gap = upper_bound - lower_bound
-    if gap <= 0.0:
-        # Algebraically identical point L == U (within float64 tolerance)
-        if tp >= upper_bound - eps:
-            return "HIT"
-        return "NO_HIT"
-
-    if gap <= eps:
-        # Sub-epsilon positive gap: NEVER round uncertainty into a guaranteed hit
-        if tp >= upper_bound:
-            return "HIT"
-        raise AmbiguousTargetError(
-            path=path,
-            bar_idx=bar_idx,
-            tp=tp,
-            lower_bound=lower_bound,
-            upper_bound=upper_bound,
-            decision_time=decision_time,
-            fill_time=fill_time,
-            bar_time=bar_time,
-        )
-
-    if tp >= upper_bound - eps:
+    if tp >= upper_bound:
         return "HIT"
 
     raise AmbiguousTargetError(
@@ -754,8 +924,8 @@ def apply_cost_floor_v2(
         ask_low_min_bound[i] = lower_i
         ask_low_max_bound[i] = upper_i
 
-        if abs(upper_i - lower_i) <= V2_PRICE_EPS:
-            # Exact adjusted ask_low (L == U)
+        if upper_i == lower_i:
+            # Strictly exact adjusted ask_low (zero interval width: L == U)
             ask_low_out[i] = lower_i
             raw_untouched = (
                 abs(hi_lo_b - rh) <= V2_PRICE_EPS
@@ -765,7 +935,7 @@ def apply_cost_floor_v2(
             )
             intrabar_status[i] = "observed_exact" if raw_untouched else "floor_exact"
         else:
-            # Genuine interval uncertainty L < U: NEVER expose L as an exact scalar ask_low!
+            # Strict positive width U > L (even sub-epsilon): NEVER expose finite scalar ask_low or *_exact!
             ask_low_out[i] = np.nan
             floor_lifted = (hi_lo_b > rh + V2_PRICE_EPS) or (lower_i > rl + V2_PRICE_EPS)
             intrabar_status[i] = "floor_bounded" if floor_lifted else "bounded_ask_low"
@@ -803,6 +973,66 @@ def apply_cost_floor_v2(
         out["open_quote_time"] = t_open_quote
     if t_close_quote is not None:
         out["close_quote_time"] = t_close_quote
+
+    # Price verified-prefix sub-bars ONLY for incomplete HTF rows that carry prefix evidence
+    if (
+        "prefix_open" in out.columns
+        and "verified_prefix_m1_count" in out.columns
+        and "bucket_coverage_status" in out.columns
+    ):
+        p_ao = np.full(n, np.nan, dtype=np.float64)
+        p_ah = np.full(n, np.nan, dtype=np.float64)
+        p_al = np.full(n, np.nan, dtype=np.float64)
+        p_al_lo = np.full(n, np.nan, dtype=np.float64)
+        p_al_hi = np.full(n, np.nan, dtype=np.float64)
+        p_st = np.full(n, "missing_or_invalid", dtype=object)
+        p_op = np.full(n, "missing", dtype=object)
+
+        inc_mask = (
+            (out["bucket_coverage_status"].astype(str).to_numpy() != "complete")
+            & (out["verified_prefix_m1_count"].to_numpy(dtype=np.int64) > 0)
+        )
+        inc_idxs = np.flatnonzero(inc_mask)
+        if len(inc_idxs) > 0:
+            sub = pd.DataFrame(
+                {
+                    "time": pd.to_datetime(out["time"].iloc[inc_idxs], utc=True).to_numpy(),
+                    "open_quote_time": pd.to_datetime(out["open_quote_time"].iloc[inc_idxs], utc=True).to_numpy(),
+                    "close_quote_time": pd.to_datetime(out["prefix_close_quote_time"].iloc[inc_idxs], utc=True).to_numpy(),
+                    "open": out["prefix_open"].iloc[inc_idxs].to_numpy(dtype=np.float64),
+                    "high": out["prefix_high"].iloc[inc_idxs].to_numpy(dtype=np.float64),
+                    "low": out["prefix_low"].iloc[inc_idxs].to_numpy(dtype=np.float64),
+                    "close": out["prefix_close"].iloc[inc_idxs].to_numpy(dtype=np.float64),
+                    "ask_open": out["prefix_ask_open"].iloc[inc_idxs].to_numpy(dtype=np.float64),
+                    "ask_high": out["prefix_ask_high"].iloc[inc_idxs].to_numpy(dtype=np.float64),
+                    "ask_low": out["prefix_ask_low"].iloc[inc_idxs].to_numpy(dtype=np.float64),
+                    "ask_close": out["prefix_ask_close"].iloc[inc_idxs].to_numpy(dtype=np.float64),
+                    "open_quote_provenance": out["prefix_open_quote_provenance"].iloc[inc_idxs].to_numpy(dtype=object),
+                    "close_quote_provenance": out["prefix_close_quote_provenance"].iloc[inc_idxs].to_numpy(dtype=object),
+                }
+            )
+            p_sub = apply_cost_floor_v2(
+                sub,
+                cfg,
+                bar_minutes=bar_minutes,
+                require_observed_quotes=require_observed_quotes,
+            )
+            p_ao[inc_idxs] = p_sub["ask_open"].to_numpy(dtype=np.float64)
+            p_ah[inc_idxs] = p_sub["ask_high"].to_numpy(dtype=np.float64)
+            p_al[inc_idxs] = p_sub["ask_low"].to_numpy(dtype=np.float64)
+            p_al_lo[inc_idxs] = p_sub["ask_low_lower"].to_numpy(dtype=np.float64)
+            p_al_hi[inc_idxs] = p_sub["ask_low_upper"].to_numpy(dtype=np.float64)
+            p_st[inc_idxs] = p_sub["intrabar_ask_status"].to_numpy(dtype=object)
+            p_op[inc_idxs] = p_sub["open_quote_provenance"].to_numpy(dtype=object)
+
+        out["prefix_priced_ask_open"] = p_ao
+        out["prefix_priced_ask_high"] = p_ah
+        out["prefix_priced_ask_low"] = p_al
+        out["prefix_priced_ask_low_lower"] = p_al_lo
+        out["prefix_priced_ask_low_upper"] = p_al_hi
+        out["prefix_intrabar_ask_status"] = p_st
+        out["prefix_priced_open_quote_provenance"] = p_op
+
     out["pricing_version"] = "v2"
     return out
 
@@ -866,14 +1096,18 @@ def resample_m1_ohlcv_v2(
     rule: str,
     bar_minutes: int,
 ) -> pd.DataFrame:
-    """Offline paired-boundary HTF resampler for `pricing_v2`.
+    """Offline paired-boundary HTF resampler for `pricing_v2` with exact UTC minute-grid verification.
 
     Unlike pandas `.resample(...).agg({"open": "first", "ask_open": "first"})` (which skips NaNs
-    independently per column and can pair row-0 bid with row-1 ask), this resampler strictly takes
-    `(open, ask_open)` from the exact first M1 row (`iloc[0]`) and `(close, ask_close)` from the
-    exact last M1 row (`iloc[-1]`) of each `[bucket_start, bucket_start + bar_minutes)` bucket.
-    Preserves actual quote timestamps (`open_quote_time`, `close_quote_time`) separately from
-    bar availability (`close_time`), plus endpoint quote provenance.
+    independently per column and can pair row-0 bid with row-1 ask), this resampler:
+      - Strictly takes `(open, ask_open)` from `iloc[0]` and `(close, ask_close)` from `iloc[-1]`
+        without silent deduplication or forward-filling.
+      - Compares source timestamps against the exact expected UTC minute grid
+        `[b_ts + m*1min for m in range(bar_minutes)]` to detect missing, duplicate, and off-grid rows
+        even when row counts or unique timestamp counts equal `bar_minutes`.
+      - Distinguishes `complete`, `verified_prefix_missing_tail`, and `interior_gap`, and retains
+        prefix-only OHLC/ask aggregates (`prefix_*`) strictly from the verified contiguous prefix
+        before the first coverage defect (`first_gap_time`).
     """
     cols = [
         "time",
@@ -890,16 +1124,36 @@ def resample_m1_ohlcv_v2(
         "ask_close",
         "volume",
         "m1_count",
+        "expected_m1_count",
+        "on_grid_unique_m1_count",
+        "missing_m1_count",
+        "has_duplicate_timestamps",
+        "has_offgrid_timestamps",
+        "open_quote_duplicate",
+        "verified_prefix_m1_count",
+        "first_gap_time",
+        "bucket_coverage_status",
         "is_partial",
         "open_quote_provenance",
         "close_quote_provenance",
+        "prefix_open",
+        "prefix_high",
+        "prefix_low",
+        "prefix_close",
+        "prefix_ask_open",
+        "prefix_ask_high",
+        "prefix_ask_low",
+        "prefix_ask_close",
+        "prefix_close_quote_time",
+        "prefix_open_quote_provenance",
+        "prefix_close_quote_provenance",
     ]
     if m1_df.empty:
         return pd.DataFrame(columns=cols)
 
     work = m1_df.copy()
     work["time"] = pd.to_datetime(work["time"], utc=True)
-    work = work.sort_values("time").reset_index(drop=True)
+    work = work.sort_values("time", kind="mergesort").reset_index(drop=True)
     bucket_start = work["time"].dt.floor(rule)
 
     has_open_prov = "open_quote_provenance" in work.columns
@@ -908,6 +1162,10 @@ def resample_m1_ohlcv_v2(
     has_ask_high = "ask_high" in work.columns
     has_ask_low = "ask_low" in work.columns
     has_ask_close = "ask_close" in work.columns
+
+    bar_min_int = int(bar_minutes)
+    one_min = pd.Timedelta(minutes=1)
+    one_us = pd.Timedelta(microseconds=1)
 
     rows: list[dict[str, object]] = []
     for b_ts, grp in work.groupby(bucket_start, sort=True):
@@ -945,17 +1203,126 @@ def resample_m1_ohlcv_v2(
             np.array([bc], dtype=np.float64), np.array([ac], dtype=np.float64), close_p_in
         )
 
+        # Exact expected UTC minute grid verification (NO silent deduplication or forward-fill)
+        b_ts_utc = pd.Timestamp(b_ts)
+        expected_grid = [b_ts_utc + pd.Timedelta(minutes=m) for m in range(bar_min_int)]
+        grid_set = set(expected_grid)
+        grp_times = [pd.Timestamp(t) for t in grp["time"].tolist()]
+        has_dup = len(grp_times) != len(set(grp_times))
+        has_offgrid = any(t not in grid_set for t in grp_times)
+        on_grid_unique = len({t for t in grp_times if t in grid_set})
+        missing_cnt = bar_min_int - on_grid_unique
+        open_q_dup = sum(1 for t in grp_times if t == b_ts_utc) > 1
+
+        # Walk expected grid minutes 0..B-1 to find the verified contiguous prefix BEFORE the first defect
+        prefix_pos: list[int] = []
+        first_gap_ts: pd.Timestamp | Any = pd.NaT
+        b_o_arr = grp["open"].to_numpy(dtype=np.float64)
+        b_h_arr = grp["high"].to_numpy(dtype=np.float64)
+        b_l_arr = grp["low"].to_numpy(dtype=np.float64)
+        b_c_arr = grp["close"].to_numpy(dtype=np.float64)
+
+        row_ptr = 0
+        n_grp = len(grp_times)
+        for g_m in expected_grid:
+            g_next = g_m + one_min
+            win_idxs: list[int] = []
+            while row_ptr < n_grp and grp_times[row_ptr] < g_next:
+                if grp_times[row_ptr] >= g_m:
+                    win_idxs.append(row_ptr)
+                row_ptr += 1
+
+            if len(win_idxs) == 1 and grp_times[win_idxs[0]] == g_m:
+                r_i = win_idxs[0]
+                if (
+                    np.isfinite(b_o_arr[r_i])
+                    and np.isfinite(b_h_arr[r_i])
+                    and np.isfinite(b_l_arr[r_i])
+                    and np.isfinite(b_c_arr[r_i])
+                ):
+                    prefix_pos.append(r_i)
+                    continue
+                first_gap_ts = g_m
+                break
+
+            # Identify exact timestamp of the first defect in [g_m, g_next)
+            exact_hits = [idx for idx in win_idxs if grp_times[idx] == g_m]
+            offgrid_hits = [grp_times[idx] for idx in win_idxs if grp_times[idx] != g_m]
+            if len(exact_hits) == 0:
+                first_gap_ts = g_m
+            elif len(exact_hits) > 1:
+                first_gap_ts = g_m
+            elif offgrid_hits:
+                first_gap_ts = min(offgrid_hits)
+            else:
+                first_gap_ts = g_m
+            break
+
+        prefix_cnt = len(prefix_pos)
+        is_exact_complete = (
+            prefix_cnt == bar_min_int
+            and n_grp == bar_min_int
+            and (not has_dup)
+            and (not has_offgrid)
+            and (missing_cnt == 0)
+        )
+        if is_exact_complete:
+            cov_status = "complete"
+            is_partial_bar = False
+            first_gap_ts = pd.NaT
+        else:
+            is_partial_bar = True
+            if prefix_cnt > 0 and n_grp == prefix_cnt and (not has_dup) and (not has_offgrid):
+                cov_status = "verified_prefix_missing_tail"
+            else:
+                cov_status = "interior_gap"
+
+        # Prefix-only raw OHLC & ask aggregates (strictly rows BEFORE first_gap_ts; NEVER post-gap prices!)
+        if prefix_cnt > 0:
+            p_grp = grp.iloc[prefix_pos]
+            p_first = p_grp.iloc[0]
+            p_last = p_grp.iloc[-1]
+            p_bo = float(p_first["open"])
+            p_bh = float(p_grp["high"].max())
+            p_bl = float(p_grp["low"].min())
+            p_bc = float(p_last["close"])
+            p_ao = float(p_first["ask_open"]) if (has_ask_open and pd.notna(p_first["ask_open"])) else np.nan
+            p_ac = float(p_last["ask_close"]) if (has_ask_close and pd.notna(p_last["ask_close"])) else np.nan
+            if has_ask_high:
+                p_ah_vals = p_grp["ask_high"].to_numpy(dtype=np.float64)
+                p_ah = float(np.max(p_ah_vals)) if np.all(np.isfinite(p_ah_vals)) else np.nan
+            else:
+                p_ah = np.nan
+            if has_ask_low:
+                p_al_vals = p_grp["ask_low"].to_numpy(dtype=np.float64)
+                p_al = float(np.min(p_al_vals)) if np.all(np.isfinite(p_al_vals)) else np.nan
+            else:
+                p_al = np.nan
+            p_open_in = np.array([p_first["open_quote_provenance"]], dtype=object) if has_open_prov else None
+            p_close_in = np.array([p_last["close_quote_provenance"]], dtype=object) if has_close_prov else None
+            _, p_open_p = _classify_endpoint_quotes(np.array([p_bo]), np.array([p_ao]), p_open_in)
+            _, p_close_p = _classify_endpoint_quotes(np.array([p_bc]), np.array([p_ac]), p_close_in)
+            p_open_prov_s = str(p_open_p[0])
+            p_close_prov_s = str(p_close_p[0])
+            p_close_q_ts: Any = pd.Timestamp(p_last["time"]) + one_min - one_us
+        else:
+            p_bo = p_bh = p_bl = p_bc = np.nan
+            p_ao = p_ah = p_al = p_ac = np.nan
+            p_open_prov_s = "missing"
+            p_close_prov_s = "missing"
+            p_close_q_ts = pd.NaT
+
         # Quote event times vs bar availability time:
         #   - Opening quote comes from first_row's open timestamp (`first_row["time"]`).
         #   - Closing quote occurred inside `[last_row["time"], last_row["time"] + 1min)`.
         open_q_ts = pd.Timestamp(first_row["time"])
-        close_q_ts = pd.Timestamp(last_row["time"]) + pd.Timedelta(minutes=1) - pd.Timedelta(microseconds=1)
+        close_q_ts = pd.Timestamp(last_row["time"]) + one_min - one_us
         m1_cnt = int(grp["close"].notna().sum())
 
         rows.append(
             {
-                "time": pd.Timestamp(b_ts),
-                "close_time": pd.Timestamp(b_ts) + pd.Timedelta(minutes=int(bar_minutes)),
+                "time": b_ts_utc,
+                "close_time": b_ts_utc + pd.Timedelta(minutes=bar_min_int),
                 "open_quote_time": open_q_ts,
                 "close_quote_time": close_q_ts,
                 "open": bo,
@@ -968,9 +1335,29 @@ def resample_m1_ohlcv_v2(
                 "ask_close": ac,
                 "volume": float(grp["volume"].sum()),
                 "m1_count": m1_cnt,
-                "is_partial": m1_cnt < int(bar_minutes),
+                "expected_m1_count": bar_min_int,
+                "on_grid_unique_m1_count": int(on_grid_unique),
+                "missing_m1_count": int(missing_cnt),
+                "has_duplicate_timestamps": bool(has_dup),
+                "has_offgrid_timestamps": bool(has_offgrid),
+                "open_quote_duplicate": bool(open_q_dup),
+                "verified_prefix_m1_count": int(prefix_cnt),
+                "first_gap_time": first_gap_ts,
+                "bucket_coverage_status": cov_status,
+                "is_partial": bool(is_partial_bar),
                 "open_quote_provenance": str(open_p_arr[0]),
                 "close_quote_provenance": str(close_p_arr[0]),
+                "prefix_open": p_bo,
+                "prefix_high": p_bh,
+                "prefix_low": p_bl,
+                "prefix_close": p_bc,
+                "prefix_ask_open": p_ao,
+                "prefix_ask_high": p_ah,
+                "prefix_ask_low": p_al,
+                "prefix_ask_close": p_ac,
+                "prefix_close_quote_time": p_close_q_ts,
+                "prefix_open_quote_provenance": p_open_prov_s,
+                "prefix_close_quote_provenance": p_close_prov_s,
             }
         )
 
@@ -978,6 +1365,13 @@ def resample_m1_ohlcv_v2(
         return pd.DataFrame(columns=cols)
     res = pd.DataFrame(rows)
     res["m1_count"] = res["m1_count"].astype(np.int64)
+    res["expected_m1_count"] = res["expected_m1_count"].astype(np.int64)
+    res["on_grid_unique_m1_count"] = res["on_grid_unique_m1_count"].astype(np.int64)
+    res["missing_m1_count"] = res["missing_m1_count"].astype(np.int64)
+    res["verified_prefix_m1_count"] = res["verified_prefix_m1_count"].astype(np.int64)
+    res["has_duplicate_timestamps"] = res["has_duplicate_timestamps"].astype(bool)
+    res["has_offgrid_timestamps"] = res["has_offgrid_timestamps"].astype(bool)
+    res["open_quote_duplicate"] = res["open_quote_duplicate"].astype(bool)
     res["is_partial"] = res["is_partial"].astype(bool)
     return res
 
@@ -1074,9 +1468,17 @@ def validate_v2_bar_quotes_for_step(
         )
         if (not buy_sl_or_tp) and (force_flat_now or is_time_exit_bar) and bar_close_time is not None and close_quote_time is not None:
             if (pd.Timestamp(bar_close_time) - pd.Timestamp(close_quote_time)) > pd.Timedelta(minutes=1):
-                raise ValueError(
+                raise ContinuityError(
                     f"pricing_v2[{path}]: BUY close-time exit at bar {bar_idx} missing final M1 bar "
-                    f"(close_quote_time={close_quote_time}, close_time={bar_close_time})."
+                    f"(close_quote_time={close_quote_time}, close_time={bar_close_time}).",
+                    path=path,
+                    reason="missing_final_bar",
+                    bar_idx=bar_idx,
+                    expected_time=bar_close_time,
+                    actual_time=close_quote_time,
+                    decision_time=decision_time,
+                    fill_time=fill_time,
+                    first_gap_time=close_quote_time,
                 )
         return float(ask_low) if np.isfinite(ask_low) else float(bid_low)
 
@@ -1125,18 +1527,26 @@ def validate_v2_bar_quotes_for_step(
             bar_time=bar_time,
         )
         if tp_dec == "HIT":
-            # Guaranteed hit (`TP >= U - eps`): ensure step_trade_exit sees bar.ask_low <= st.take_profit
+            # Guaranteed hit (`TP >= U`): ensure step_trade_exit sees bar.ask_low <= st.take_profit
             return min(hi_b, float(take_profit))
-        # Guaranteed miss (`TP < L - eps`): ensure step_trade_exit sees bar.ask_low > st.take_profit
-        resolved_ask_low = max(lo_b, float(take_profit) + 1e-6)
+        # Guaranteed miss (`TP < L`): lo_b > take_profit already holds strictly
+        resolved_ask_low = lo_b
 
     # 4. Close-time exits (`FLAT_BEFORE_BREAK` or `TIME_EXIT`) — validate closing quote ONLY when reached!
     if force_flat_now or is_time_exit_bar:
         if bar_close_time is not None and close_quote_time is not None:
             if (pd.Timestamp(bar_close_time) - pd.Timestamp(close_quote_time)) > pd.Timedelta(minutes=1):
-                raise ValueError(
+                raise ContinuityError(
                     f"pricing_v2[{path}]: SELL close-time exit at bar {bar_idx} missing final M1 bar "
-                    f"(close_quote_time={close_quote_time}, close_time={bar_close_time})."
+                    f"(close_quote_time={close_quote_time}, close_time={bar_close_time}).",
+                    path=path,
+                    reason="missing_final_bar",
+                    bar_idx=bar_idx,
+                    expected_time=bar_close_time,
+                    actual_time=close_quote_time,
+                    decision_time=decision_time,
+                    fill_time=fill_time,
+                    first_gap_time=close_quote_time,
                 )
         if not np.isfinite(ask_close) or (require_observed_quotes and close_provenance != "observed"):
             raise ValueError(
@@ -1145,6 +1555,293 @@ def validate_v2_bar_quotes_for_step(
             )
 
     return resolved_ask_low
+
+
+@dataclass(frozen=True)
+class V2CoverageBundle:
+    """Optional UTC minute-grid coverage and verified-prefix arrays extracted from a priced v2 frame."""
+
+    bar_incomplete: np.ndarray
+    bucket_coverage_status: np.ndarray | None
+    open_quote_duplicates: np.ndarray | None
+    verified_prefix_m1_count: np.ndarray | None
+    first_gap_times: pd.Series | None
+    prefix_open: np.ndarray | None
+    prefix_high: np.ndarray | None
+    prefix_low: np.ndarray | None
+    prefix_close: np.ndarray | None
+    prefix_ask_open: np.ndarray | None
+    prefix_ask_high: np.ndarray | None
+    prefix_ask_low: np.ndarray | None
+    prefix_ask_low_lower: np.ndarray | None
+    prefix_ask_low_upper: np.ndarray | None
+    prefix_intrabar_status: np.ndarray | None
+    prefix_open_prov: np.ndarray | None
+
+
+def extract_v2_coverage_bundle(
+    priced: pd.DataFrame,
+    *,
+    bar_close_times: pd.Series | None,
+    close_quote_times: pd.Series | None,
+) -> V2CoverageBundle:
+    """Extract UTC-grid coverage flags and priced prefix-only arrays for incomplete-bar handling."""
+    n = len(priced)
+    cov_st = priced["bucket_coverage_status"].astype(str).to_numpy(dtype=object) if "bucket_coverage_status" in priced.columns else None
+    is_part = priced["is_partial"].to_numpy(dtype=bool) if "is_partial" in priced.columns else None
+    oq_dup = priced["open_quote_duplicate"].to_numpy(dtype=bool) if "open_quote_duplicate" in priced.columns else None
+    pref_cnt = priced["verified_prefix_m1_count"].to_numpy(dtype=np.int64) if "verified_prefix_m1_count" in priced.columns else None
+    first_gaps = pd.to_datetime(priced["first_gap_time"], utc=True) if "first_gap_time" in priced.columns else None
+
+    bar_inc = np.zeros(n, dtype=bool)
+    if cov_st is not None:
+        bar_inc |= cov_st != "complete"
+    if is_part is not None:
+        bar_inc |= is_part
+    if bar_close_times is not None and close_quote_times is not None and n > 0:
+        deltas = bar_close_times - close_quote_times
+        bar_inc |= close_quote_times.isna().to_numpy() | (deltas > pd.Timedelta(minutes=1)).to_numpy()
+
+    has_prefix_priced = (
+        "prefix_open" in priced.columns
+        and "prefix_priced_ask_open" in priced.columns
+        and "prefix_priced_ask_low_lower" in priced.columns
+    )
+    return V2CoverageBundle(
+        bar_incomplete=bar_inc,
+        bucket_coverage_status=cov_st,
+        open_quote_duplicates=oq_dup,
+        verified_prefix_m1_count=pref_cnt,
+        first_gap_times=first_gaps,
+        prefix_open=priced["prefix_open"].to_numpy(dtype=np.float64) if has_prefix_priced else None,
+        prefix_high=priced["prefix_high"].to_numpy(dtype=np.float64) if has_prefix_priced else None,
+        prefix_low=priced["prefix_low"].to_numpy(dtype=np.float64) if has_prefix_priced else None,
+        prefix_close=priced["prefix_close"].to_numpy(dtype=np.float64) if has_prefix_priced else None,
+        prefix_ask_open=priced["prefix_priced_ask_open"].to_numpy(dtype=np.float64) if has_prefix_priced else None,
+        prefix_ask_high=priced["prefix_priced_ask_high"].to_numpy(dtype=np.float64) if has_prefix_priced else None,
+        prefix_ask_low=priced["prefix_priced_ask_low"].to_numpy(dtype=np.float64) if has_prefix_priced else None,
+        prefix_ask_low_lower=priced["prefix_priced_ask_low_lower"].to_numpy(dtype=np.float64) if has_prefix_priced else None,
+        prefix_ask_low_upper=priced["prefix_priced_ask_low_upper"].to_numpy(dtype=np.float64) if has_prefix_priced else None,
+        prefix_intrabar_status=priced["prefix_intrabar_ask_status"].to_numpy(dtype=object) if has_prefix_priced else None,
+        prefix_open_prov=priced["prefix_priced_open_quote_provenance"].to_numpy(dtype=object) if has_prefix_priced else None,
+    )
+
+
+def raise_v2_incomplete_bar_continuity_error(
+    *,
+    bundle: V2CoverageBundle,
+    bar_idx: int,
+    path: str,
+    decision_time: Any = None,
+    fill_time: Any = None,
+    bar_time: Any = None,
+    bar_close_time: Any = None,
+    close_quote_time: Any = None,
+    force_flat_now: bool = False,
+    is_time_exit_bar: bool = False,
+    missing_prefix_evidence: bool = False,
+) -> None:
+    """Raise a structured `ContinuityError` when a trade remains unresolved at an incomplete bar's first gap."""
+    gap_ts: Any = None
+    if bundle.first_gap_times is not None:
+        g = bundle.first_gap_times.iloc[bar_idx]
+        if pd.notna(g):
+            gap_ts = pd.Timestamp(g)
+    if gap_ts is None:
+        gap_ts = close_quote_time if close_quote_time is not None else bar_time
+
+    cov_st = str(bundle.bucket_coverage_status[bar_idx]) if bundle.bucket_coverage_status is not None else "unknown_partial"
+    if missing_prefix_evidence:
+        if force_flat_now or is_time_exit_bar:
+            raise ContinuityError(
+                f"pricing_v2[{path}]: incomplete bar {bar_idx} missing final M1 bar and verified prefix evidence "
+                f"(status={cov_st!r}, close_quote_time={close_quote_time}, close_time={bar_close_time}).",
+                path=path,
+                reason="missing_prefix_evidence",
+                bar_idx=bar_idx,
+                expected_time=bar_close_time or bar_time,
+                actual_time=close_quote_time,
+                decision_time=decision_time,
+                fill_time=fill_time,
+                first_gap_time=gap_ts,
+            )
+        raise ContinuityError(
+            f"pricing_v2[{path}]: incomplete bar {bar_idx} lacks verified prefix evidence — refusing to infer "
+            f"ordering from aggregate OHLC (status={cov_st!r}, bar_time={bar_time}).",
+            path=path,
+            reason="missing_prefix_evidence",
+            bar_idx=bar_idx,
+            expected_time=bar_time,
+            actual_time=close_quote_time,
+            decision_time=decision_time,
+            fill_time=fill_time,
+            first_gap_time=gap_ts,
+        )
+
+    if cov_st == "verified_prefix_missing_tail" and (force_flat_now or is_time_exit_bar):
+        raise ContinuityError(
+            f"pricing_v2[{path}]: close-time exit at bar {bar_idx} missing final M1 bar "
+            f"(first_gap_time={gap_ts}, close_quote_time={close_quote_time}, close_time={bar_close_time}).",
+            path=path,
+            reason="missing_final_bar",
+            bar_idx=bar_idx,
+            expected_time=gap_ts,
+            actual_time=close_quote_time,
+            decision_time=decision_time,
+            fill_time=fill_time,
+            first_gap_time=gap_ts,
+        )
+
+    reason = "missing_tail_unresolved" if cov_st == "verified_prefix_missing_tail" else "interior_or_coverage_gap"
+    raise ContinuityError(
+        f"pricing_v2[{path}]: active trade unresolved at bar {bar_idx} coverage defect "
+        f"(status={cov_st!r}, first_gap_time={gap_ts}, bar_time={bar_time}).",
+        path=path,
+        reason=reason,
+        bar_idx=bar_idx,
+        expected_time=gap_ts,
+        actual_time=close_quote_time,
+        decision_time=decision_time,
+        fill_time=fill_time,
+        first_gap_time=gap_ts,
+    )
+
+
+def prepare_v2_incomplete_bar_step(
+    *,
+    bundle: V2CoverageBundle,
+    side: str,
+    bar_idx: int,
+    bid_open: float,
+    ask_open: float,
+    open_provenance: str,
+    stop_loss: float,
+    take_profit: float,
+    require_observed_quotes: bool,
+    path: str,
+    decision_time: Any = None,
+    fill_time: Any = None,
+    bar_time: Any = None,
+    bar_close_time: Any = None,
+    close_quote_time: Any = None,
+    force_flat_now: bool = False,
+    is_time_exit_bar: bool = False,
+) -> tuple[str, float, float, float, float, float, float, float, float]:
+    """Resolve safe quotes for an incomplete v2 bar strictly from its verified prefix (or open-only gap-SL).
+
+    Returns `(mode, bid_open, bid_high, bid_low, bid_close, ask_open, ask_high, ask_low, ask_close)`
+    where `mode` is `"PREFIX"` or `"OPEN_GAP_ONLY"`.
+    Never uses full-bucket extrema containing post-gap prices. Raises `ContinuityError` immediately
+    if the opening minute is duplicated, or if prefix evidence is absent/empty and no opening gap-stop
+    triggered at `bar_time`.
+    """
+    if bundle.open_quote_duplicates is not None and bool(bundle.open_quote_duplicates[bar_idx]):
+        raise ContinuityError(
+            f"pricing_v2[{path}]: incomplete bar {bar_idx} has duplicate opening M1 timestamp at {bar_time}.",
+            path=path,
+            reason="duplicate_open_quote",
+            bar_idx=bar_idx,
+            expected_time=bar_time,
+            actual_time=bar_time,
+            decision_time=decision_time,
+            fill_time=fill_time,
+            first_gap_time=bar_time,
+        )
+
+    has_verified_prefix = (
+        bundle.verified_prefix_m1_count is not None
+        and int(bundle.verified_prefix_m1_count[bar_idx]) > 0
+        and bundle.prefix_open is not None
+        and np.isfinite(bundle.prefix_open[bar_idx])
+    )
+    if has_verified_prefix:
+        assert bundle.prefix_open is not None
+        assert bundle.prefix_high is not None
+        assert bundle.prefix_low is not None
+        assert bundle.prefix_close is not None
+        assert bundle.prefix_ask_open is not None
+        assert bundle.prefix_ask_high is not None
+        assert bundle.prefix_ask_low is not None
+        assert bundle.prefix_ask_low_lower is not None
+        assert bundle.prefix_ask_low_upper is not None
+        assert bundle.prefix_intrabar_status is not None
+        assert bundle.prefix_open_prov is not None
+
+        p_bo = float(bundle.prefix_open[bar_idx])
+        p_bh = float(bundle.prefix_high[bar_idx])
+        p_bl = float(bundle.prefix_low[bar_idx])
+        p_bc = float(bundle.prefix_close[bar_idx])
+        p_ao = float(bundle.prefix_ask_open[bar_idx])
+        p_ah = float(bundle.prefix_ask_high[bar_idx])
+        p_al = float(bundle.prefix_ask_low[bar_idx])
+        p_al_lo = float(bundle.prefix_ask_low_lower[bar_idx])
+        p_al_hi = float(bundle.prefix_ask_low_upper[bar_idx])
+        p_st = str(bundle.prefix_intrabar_status[bar_idx])
+        p_op = str(bundle.prefix_open_prov[bar_idx])
+
+        eff_p_al = validate_v2_bar_quotes_for_step(
+            side=side,
+            bar_idx=bar_idx,
+            bid_open=p_bo,
+            bid_high=p_bh,
+            bid_low=p_bl,
+            bid_close=p_bc,
+            ask_open=p_ao,
+            ask_high=p_ah,
+            ask_low=p_al,
+            ask_close=p_ao,
+            stop_loss=stop_loss,
+            take_profit=take_profit,
+            force_flat_now=False,
+            is_time_exit_bar=False,
+            intrabar_status=p_st,
+            open_provenance=p_op,
+            close_provenance="missing",
+            require_observed_quotes=require_observed_quotes,
+            ask_low_lower=p_al_lo,
+            ask_low_upper=p_al_hi,
+            path=path,
+            decision_time=decision_time,
+            fill_time=fill_time,
+            bar_time=bar_time,
+            bar_close_time=None,
+            close_quote_time=None,
+        )
+        return ("PREFIX", p_bo, p_bh, p_bl, p_bc, p_ao, p_ah, eff_p_al, p_ao)
+
+    # Prefix empty (e.g. defect in minute 0) or prefix evidence unavailable:
+    # NEVER inspect full-bucket extrema; allow ONLY a valid opening gap-stop at bar_time.
+    if not np.isfinite(bid_open):
+        raise ValueError(f"pricing_v2[{path}]: non-finite bid_open at incomplete bar {bar_idx}.")
+
+    if side == "BUY":
+        if stop_loss > 0.0 and bid_open <= stop_loss:
+            safe_a = float(ask_open) if np.isfinite(ask_open) else float(bid_open)
+            return ("OPEN_GAP_ONLY", bid_open, bid_open, bid_open, bid_open, safe_a, safe_a, safe_a, safe_a)
+    else:
+        if stop_loss > 0.0:
+            if not np.isfinite(ask_open) or (require_observed_quotes and open_provenance != "observed"):
+                raise ValueError(
+                    f"pricing_v2[{path}]: invalid or unverified ask_open at incomplete bar {bar_idx} "
+                    f"(ask_open={ask_open!r}, provenance={open_provenance!r}) for SELL stop check."
+                )
+            if ask_open >= stop_loss:
+                return ("OPEN_GAP_ONLY", bid_open, bid_open, bid_open, bid_open, ask_open, ask_open, ask_open, ask_open)
+
+    raise_v2_incomplete_bar_continuity_error(
+        bundle=bundle,
+        bar_idx=bar_idx,
+        path=path,
+        decision_time=decision_time,
+        fill_time=fill_time,
+        bar_time=bar_time,
+        bar_close_time=bar_close_time,
+        close_quote_time=close_quote_time,
+        force_flat_now=force_flat_now,
+        is_time_exit_bar=is_time_exit_bar,
+        missing_prefix_evidence=(bundle.prefix_open is None),
+    )
+    raise AssertionError("Unreachable")
 
 
 def compute_slippage(atr: float, config: CostConfig | None = None) -> float:

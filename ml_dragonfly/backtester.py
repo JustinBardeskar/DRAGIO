@@ -24,9 +24,13 @@ from ml_dragonfly.cost_model import (
     apply_cost_floor,
     compute_slippage,
     compute_trade_diagnostic_cost_r_v2,
+    extract_v2_coverage_bundle,
+    prepare_v2_incomplete_bar_step,
+    raise_v2_incomplete_bar_continuity_error,
     resolve_v2_require_observed,
     validate_v2_bar_quotes_for_step,
     validate_v2_fill_bar_continuity,
+    validate_v2_holding_bar_continuity,
 )
 from ml_dragonfly.exit_simulator import (
     BASELINE_EXIT_CONFIG,
@@ -142,6 +146,16 @@ def run_real_price_backtest(
     bar_close_times = pd.to_datetime(priced["close_time"], utc=True) if (is_v2 and "close_time" in priced.columns) else None
     open_quote_times = pd.to_datetime(priced["open_quote_time"], utc=True) if (is_v2 and "open_quote_time" in priced.columns) else None
     close_quote_times = pd.to_datetime(priced["close_quote_time"], utc=True) if (is_v2 and "close_quote_time" in priced.columns) else None
+    cov_bundle = (
+        extract_v2_coverage_bundle(priced, bar_close_times=bar_close_times, close_quote_times=close_quote_times)
+        if is_v2
+        else None
+    )
+    prefix_ecfg = (
+        replace(ecfg, use_flat_before_break=False, use_time_exit=False, use_momentum_exit=False)
+        if is_v2
+        else ecfg
+    )
 
     atr = (
         features_df["m5_atr_14"].to_numpy(dtype=np.float64)
@@ -238,6 +252,7 @@ def run_real_price_backtest(
                 fill_idx=fill_bar,
                 bar_minutes=1,
                 path="m1_backtest",
+                open_quote_duplicates=cov_bundle.open_quote_duplicates if cov_bundle is not None else None,
             )
         if act == LABEL_STRIKE_BUY:
             side = "BUY"
@@ -275,6 +290,86 @@ def run_real_price_backtest(
         exit_bar = n - 1
         final_dec = None
         for j in range(fill_bar, n):
+            if is_v2 and j > fill_bar:
+                validate_v2_holding_bar_continuity(
+                    bar_times=bar_times,
+                    bar_close_times=bar_close_times,
+                    open_quote_times=open_quote_times,
+                    prev_bar_idx=j - 1,
+                    curr_bar_idx=j,
+                    bar_minutes=1,
+                    path="m1_backtest",
+                    decision_time=dec_time,
+                    fill_time=fill_time,
+                    open_quote_duplicates=cov_bundle.open_quote_duplicates if cov_bundle is not None else None,
+                )
+
+            if is_v2 and cov_bundle is not None and bool(cov_bundle.bar_incomplete[j]):
+                ff_now = bool(ecfg.use_flat_before_break and force_flat_arr[j])
+                tx_now = bool(ecfg.use_time_exit and state.max_bars > 0 and (state.bars_held + 1) >= state.max_bars)
+                b_t = bar_times.iloc[j] if bar_times is not None else None
+                bc_t = bar_close_times.iloc[j] if bar_close_times is not None else None
+                cq_t = close_quote_times.iloc[j] if close_quote_times is not None else None
+                _, s_bo, s_bh, s_bl, s_bc, s_ao, s_ah, s_al, s_ac = prepare_v2_incomplete_bar_step(
+                    bundle=cov_bundle,
+                    side=side,
+                    bar_idx=j,
+                    bid_open=float(bid_open[j]),
+                    ask_open=float(ask_open[j]),
+                    open_provenance=str(open_prov[j]) if open_prov is not None else "unknown",
+                    stop_loss=float(state.stop_loss),
+                    take_profit=float(state.take_profit),
+                    require_observed_quotes=req_obs,
+                    path="m1_backtest",
+                    decision_time=dec_time,
+                    fill_time=fill_time,
+                    bar_time=b_t,
+                    bar_close_time=bc_t,
+                    close_quote_time=cq_t,
+                    force_flat_now=ff_now,
+                    is_time_exit_bar=tx_now,
+                )
+                bar = BarSnapshot(
+                    bid_open=s_bo,
+                    bid_high=s_bh,
+                    bid_low=s_bl,
+                    bid_close=s_bc,
+                    ask_open=s_ao,
+                    ask_high=s_ah,
+                    ask_low=s_al,
+                    ask_close=s_ac,
+                    atr=float(max(atr[j], 1e-6)),
+                    time=None,
+                    kalman_velocity=float(k_vel[j]),
+                    ha_wick_conviction=float(ha_conv[j]),
+                )
+                dec = step_trade_exit(
+                    state,
+                    bar,
+                    exit_config=prefix_ecfg,
+                    cost_config=ccfg,
+                    force_flat_now=False,
+                    advance_bar=True,
+                )
+                state = dec.state
+                if state.closed:
+                    exit_bar = j
+                    final_dec = dec
+                    break
+                raise_v2_incomplete_bar_continuity_error(
+                    bundle=cov_bundle,
+                    bar_idx=j,
+                    path="m1_backtest",
+                    decision_time=dec_time,
+                    fill_time=fill_time,
+                    bar_time=b_t,
+                    bar_close_time=bc_t,
+                    close_quote_time=cq_t,
+                    force_flat_now=ff_now,
+                    is_time_exit_bar=tx_now,
+                    missing_prefix_evidence=(cov_bundle.prefix_open is None),
+                )
+
             eff_ask_low = float(ask_low[j])
             if is_v2:
                 eff_ask_low = validate_v2_bar_quotes_for_step(

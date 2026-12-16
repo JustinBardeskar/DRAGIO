@@ -36,14 +36,19 @@ from ml_dragonfly.cost_model import (
     DEFAULT_COST_CONFIG,
     PricingVersion,
     UNSUPPORTED_INTRABAR_STATUSES,
+    V2CoverageBundle,
     apply_cost_floor,
     assert_v2_htf_input_contract,
     compute_slippage,
     compute_trade_diagnostic_cost_r_v2,
     evaluate_v2_sell_tp_bounds_vectorized,
+    extract_v2_coverage_bundle,
+    prepare_v2_incomplete_bar_step,
+    raise_v2_incomplete_bar_continuity_error,
     resolve_v2_require_observed,
     validate_v2_bar_quotes_for_step,
     validate_v2_fill_bar_continuity,
+    validate_v2_holding_bar_continuity,
 )
 from ml_dragonfly.exit_simulator import BASELINE_EXIT_CONFIG, BarSnapshot, ExitConfig, TradeExitState, step_trade_exit
 from ml_dragonfly.holdout_guard import assert_no_holdout_rows
@@ -168,6 +173,7 @@ def _simulate_htf_side_vectorized(
     bar_close_times: pd.Series | None = None,
     open_quote_times: pd.Series | None = None,
     close_quote_times: pd.Series | None = None,
+    cov_bundle: V2CoverageBundle | None = None,
     bar_minutes: int = 15,
     v2_path: str = "htf_labels",
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
@@ -198,6 +204,7 @@ def _simulate_htf_side_vectorized(
                 fill_idx=int(f_i),
                 bar_minutes=bar_minutes,
                 path=v2_path,
+                open_quote_duplicates=cov_bundle.open_quote_duplicates if cov_bundle is not None else None,
             )
         if is_buy:
             bad = ~np.isfinite(ask_open[fill_idx])
@@ -227,11 +234,129 @@ def _simulate_htf_side_vectorized(
     active = np.ones(m, dtype=bool)
     max_bars = int(ecfg.max_bars)
 
+    bt_ns = bar_times.astype("int64").to_numpy() if (validate_v2 and bar_times is not None) else None
+    bct_ns = bar_close_times.astype("int64").to_numpy() if (validate_v2 and bar_close_times is not None) else None
+    oqt_ns = open_quote_times.astype("int64").to_numpy() if (validate_v2 and open_quote_times is not None) else None
+    bar_step_ns = int(pd.Timedelta(minutes=int(bar_minutes)).value)
+
     for step in range(1, max_bars + 1):
         act_pos = np.flatnonzero(active)
         if len(act_pos) == 0:
             break
         j = valid_indices[act_pos] + step
+
+        if validate_v2 and step >= 2 and bt_ns is not None:
+            exp_ns = bct_ns[j - 1] if bct_ns is not None else (bt_ns[j - 1] + bar_step_ns)
+            bad_cont = bt_ns[j] != exp_ns
+            if oqt_ns is not None:
+                bad_cont = bad_cont | (oqt_ns[j] != exp_ns)
+            if cov_bundle is not None and cov_bundle.open_quote_duplicates is not None:
+                bad_cont = bad_cont | cov_bundle.open_quote_duplicates[j]
+            if np.any(bad_cont):
+                bad_loc = int(np.flatnonzero(bad_cont)[0])
+                bad_pos = int(act_pos[bad_loc])
+                bad_j = int(j[bad_loc])
+                si_bad = int(valid_indices[bad_pos])
+                validate_v2_holding_bar_continuity(
+                    bar_times=bar_times,
+                    bar_close_times=bar_close_times,
+                    open_quote_times=open_quote_times,
+                    prev_bar_idx=bad_j - 1,
+                    curr_bar_idx=bad_j,
+                    bar_minutes=bar_minutes,
+                    path=v2_path,
+                    decision_time=bar_times.iloc[si_bad] if bar_times is not None else None,
+                    fill_time=bar_times.iloc[si_bad + 1] if bar_times is not None else None,
+                    open_quote_duplicates=cov_bundle.open_quote_duplicates if cov_bundle is not None else None,
+                )
+
+        if validate_v2 and cov_bundle is not None and np.any(cov_bundle.bar_incomplete[j]):
+            inc_locs = np.flatnonzero(cov_bundle.bar_incomplete[j])
+            for il in inc_locs:
+                pos_i = int(act_pos[il])
+                ji = int(j[il])
+                si_i = int(valid_indices[pos_i])
+                dec_t = bar_times.iloc[si_i] if bar_times is not None else None
+                fill_t = bar_times.iloc[si_i + 1] if bar_times is not None else None
+                b_t = bar_times.iloc[ji] if bar_times is not None else None
+                bc_t = bar_close_times.iloc[ji] if bar_close_times is not None else None
+                cq_t = close_quote_times.iloc[ji] if close_quote_times is not None else None
+                ff_now = bool(ecfg.use_flat_before_break and force_flat_arr[ji])
+                tx_now = bool(ecfg.use_time_exit and step >= max_bars)
+                _, s_bo, s_bh, s_bl, _, s_ao, s_ah, s_al, _ = prepare_v2_incomplete_bar_step(
+                    bundle=cov_bundle,
+                    side=side,
+                    bar_idx=ji,
+                    bid_open=float(bid_open[ji]),
+                    ask_open=float(ask_open[ji]),
+                    open_provenance=str(open_provenance[ji]) if open_provenance is not None else "unknown",
+                    stop_loss=float(sl[pos_i]),
+                    take_profit=float(tp[pos_i]),
+                    require_observed_quotes=require_observed_quotes,
+                    path=v2_path,
+                    decision_time=dec_t,
+                    fill_time=fill_t,
+                    bar_time=b_t,
+                    bar_close_time=bc_t,
+                    close_quote_time=cq_t,
+                    force_flat_now=ff_now,
+                    is_time_exit_bar=tx_now,
+                )
+                if is_buy:
+                    if s_bo <= sl[pos_i]:
+                        net_r[pos_i] = ((s_bo - stop_slip[pos_i]) - entry[pos_i]) / risk_dist[pos_i]
+                        exit_bars[pos_i] = ji
+                        exit_tags[pos_i] = "GAP_STOP_LOSS"
+                        active[pos_i] = False
+                        continue
+                    if s_bl <= sl[pos_i]:
+                        net_r[pos_i] = ((sl[pos_i] - stop_slip[pos_i]) - entry[pos_i]) / risk_dist[pos_i]
+                        exit_bars[pos_i] = ji
+                        exit_tags[pos_i] = "STOP_LOSS"
+                        active[pos_i] = False
+                        continue
+                    if s_bh >= tp[pos_i]:
+                        net_r[pos_i] = (tp[pos_i] - entry[pos_i]) / risk_dist[pos_i]
+                        exit_bars[pos_i] = ji
+                        exit_tags[pos_i] = "TAKE_PROFIT"
+                        active[pos_i] = False
+                        continue
+                else:
+                    if s_ao >= sl[pos_i]:
+                        net_r[pos_i] = (entry[pos_i] - (s_ao + stop_slip[pos_i])) / risk_dist[pos_i]
+                        exit_bars[pos_i] = ji
+                        exit_tags[pos_i] = "GAP_STOP_LOSS"
+                        active[pos_i] = False
+                        continue
+                    if s_ah >= sl[pos_i]:
+                        net_r[pos_i] = (entry[pos_i] - (sl[pos_i] + stop_slip[pos_i])) / risk_dist[pos_i]
+                        exit_bars[pos_i] = ji
+                        exit_tags[pos_i] = "STOP_LOSS"
+                        active[pos_i] = False
+                        continue
+                    if s_al <= tp[pos_i]:
+                        net_r[pos_i] = (entry[pos_i] - tp[pos_i]) / risk_dist[pos_i]
+                        exit_bars[pos_i] = ji
+                        exit_tags[pos_i] = "TAKE_PROFIT"
+                        active[pos_i] = False
+                        continue
+                raise_v2_incomplete_bar_continuity_error(
+                    bundle=cov_bundle,
+                    bar_idx=ji,
+                    path=v2_path,
+                    decision_time=dec_t,
+                    fill_time=fill_t,
+                    bar_time=b_t,
+                    bar_close_time=bc_t,
+                    close_quote_time=cq_t,
+                    force_flat_now=ff_now,
+                    is_time_exit_bar=tx_now,
+                    missing_prefix_evidence=(cov_bundle.prefix_open is None),
+                )
+            act_pos = np.flatnonzero(active)
+            if len(act_pos) == 0:
+                break
+            j = valid_indices[act_pos] + step
 
         if validate_v2:
             bad_bid = ~(
@@ -456,6 +581,11 @@ def build_htf_labels(
     bar_close_times = pd.to_datetime(priced["close_time"], utc=True) if (is_v2 and "close_time" in priced.columns) else None
     open_quote_times = pd.to_datetime(priced["open_quote_time"], utc=True) if (is_v2 and "open_quote_time" in priced.columns) else None
     close_quote_times = pd.to_datetime(priced["close_quote_time"], utc=True) if (is_v2 and "close_quote_time" in priced.columns) else None
+    cov_bundle = (
+        extract_v2_coverage_bundle(priced, bar_close_times=bar_close_times, close_quote_times=close_quote_times)
+        if is_v2
+        else None
+    )
 
     tf_atr = feat_df["tf_atr_14"].to_numpy(dtype=np.float64)
     slip_atr = (
@@ -481,7 +611,7 @@ def build_htf_labels(
         eff_open_spread=sp_open, eff_close_spread=sp_close,
         intrabar_status=intrabar_st, open_provenance=open_prov, close_provenance=close_prov,
         require_observed_quotes=req_obs, bar_times=bar_times, bar_close_times=bar_close_times,
-        open_quote_times=open_quote_times, close_quote_times=close_quote_times,
+        open_quote_times=open_quote_times, close_quote_times=close_quote_times, cov_bundle=cov_bundle,
         bar_minutes=int(spec.bar_minutes), v2_path=f"htf_labels_{spec.name}",
     )
     sr, sex, stag, scost = _simulate_htf_side_vectorized(
@@ -492,7 +622,7 @@ def build_htf_labels(
         eff_open_spread=sp_open, eff_close_spread=sp_close,
         intrabar_status=intrabar_st, open_provenance=open_prov, close_provenance=close_prov,
         require_observed_quotes=req_obs, bar_times=bar_times, bar_close_times=bar_close_times,
-        open_quote_times=open_quote_times, close_quote_times=close_quote_times,
+        open_quote_times=open_quote_times, close_quote_times=close_quote_times, cov_bundle=cov_bundle,
         bar_minutes=int(spec.bar_minutes), v2_path=f"htf_labels_{spec.name}",
     )
 
@@ -582,6 +712,11 @@ def run_htf_backtest(
     bar_close_times = pd.to_datetime(priced["close_time"], utc=True) if (is_v2 and "close_time" in priced.columns) else None
     open_quote_times = pd.to_datetime(priced["open_quote_time"], utc=True) if (is_v2 and "open_quote_time" in priced.columns) else None
     close_quote_times = pd.to_datetime(priced["close_quote_time"], utc=True) if (is_v2 and "close_quote_time" in priced.columns) else None
+    cov_bundle = (
+        extract_v2_coverage_bundle(priced, bar_close_times=bar_close_times, close_quote_times=close_quote_times)
+        if is_v2
+        else None
+    )
 
     tf_atr = feat_df["tf_atr_14"].to_numpy(dtype=np.float64)
     slip_atr = (
@@ -617,6 +752,7 @@ def run_htf_backtest(
                 fill_idx=fill_bar,
                 bar_minutes=int(spec.bar_minutes),
                 path=v2_path,
+                open_quote_duplicates=cov_bundle.open_quote_duplicates if cov_bundle is not None else None,
             )
 
         if act == LABEL_STRIKE_BUY:
@@ -653,8 +789,90 @@ def run_htf_backtest(
 
         dec_time = bar_times.iloc[i] if bar_times is not None else None
         fill_time = bar_times.iloc[fill_bar] if bar_times is not None else None
+        prefix_ecfg = (
+            replace(ecfg, use_flat_before_break=False, use_time_exit=False, use_momentum_exit=False)
+            if is_v2
+            else ecfg
+        )
         exit_bar = n - 1
         for j in range(fill_bar, n):
+            if is_v2 and j > fill_bar:
+                validate_v2_holding_bar_continuity(
+                    bar_times=bar_times,
+                    bar_close_times=bar_close_times,
+                    open_quote_times=open_quote_times,
+                    prev_bar_idx=j - 1,
+                    curr_bar_idx=j,
+                    bar_minutes=int(spec.bar_minutes),
+                    path=v2_path,
+                    decision_time=dec_time,
+                    fill_time=fill_time,
+                    open_quote_duplicates=cov_bundle.open_quote_duplicates if cov_bundle is not None else None,
+                )
+
+            if is_v2 and cov_bundle is not None and bool(cov_bundle.bar_incomplete[j]):
+                ff_now = bool(ecfg.use_flat_before_break and force_flat[j])
+                tx_now = bool(ecfg.use_time_exit and state.max_bars > 0 and (state.bars_held + 1) >= state.max_bars)
+                b_t = bar_times.iloc[j] if bar_times is not None else None
+                bc_t = bar_close_times.iloc[j] if bar_close_times is not None else None
+                cq_t = close_quote_times.iloc[j] if close_quote_times is not None else None
+                _, s_bo, s_bh, s_bl, s_bc, s_ao, s_ah, s_al, s_ac = prepare_v2_incomplete_bar_step(
+                    bundle=cov_bundle,
+                    side=side,
+                    bar_idx=j,
+                    bid_open=float(bo[j]),
+                    ask_open=float(ao[j]),
+                    open_provenance=str(open_prov[j]) if open_prov is not None else "unknown",
+                    stop_loss=float(state.stop_loss),
+                    take_profit=float(state.take_profit),
+                    require_observed_quotes=req_obs,
+                    path=v2_path,
+                    decision_time=dec_time,
+                    fill_time=fill_time,
+                    bar_time=b_t,
+                    bar_close_time=bc_t,
+                    close_quote_time=cq_t,
+                    force_flat_now=ff_now,
+                    is_time_exit_bar=tx_now,
+                )
+                bar = BarSnapshot(
+                    bid_open=s_bo,
+                    bid_high=s_bh,
+                    bid_low=s_bl,
+                    bid_close=s_bc,
+                    ask_open=s_ao,
+                    ask_high=s_ah,
+                    ask_low=s_al,
+                    ask_close=s_ac,
+                    atr=a_slip,
+                    time=None,
+                )
+                dec = step_trade_exit(
+                    state,
+                    bar,
+                    exit_config=prefix_ecfg,
+                    cost_config=cost_config,
+                    force_flat_now=False,
+                    advance_bar=True,
+                )
+                state = dec.state
+                if state.closed:
+                    exit_bar = j
+                    break
+                raise_v2_incomplete_bar_continuity_error(
+                    bundle=cov_bundle,
+                    bar_idx=j,
+                    path=v2_path,
+                    decision_time=dec_time,
+                    fill_time=fill_time,
+                    bar_time=b_t,
+                    bar_close_time=bc_t,
+                    close_quote_time=cq_t,
+                    force_flat_now=ff_now,
+                    is_time_exit_bar=tx_now,
+                    missing_prefix_evidence=(cov_bundle.prefix_open is None),
+                )
+
             eff_ask_low = float(al[j])
             if is_v2:
                 eff_ask_low = validate_v2_bar_quotes_for_step(
