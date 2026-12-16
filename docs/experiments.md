@@ -324,7 +324,12 @@ This log records every research hygiene action, data decision, code change, bug 
   - **Top-decile net-R lift intervals with 99% lower bound `> 0.0`:** **`0 / 36`**.
   - **Configs passing Gate:** **`0 / 6`** (`[]`).
   - **Measured Combined Gate Power (`MDE_AUC_80`, `z=3.4175`):** `0.553–0.571` (`boot_SE = 0.0155–0.0209`).
-  - **Overall Decision:** **`STOP_NO_SIGNAL_DETECTABLE_AT_GATE_POWER`** — Full 13-fold test and `V19` (`0.15/0.85` blend) **NOT RUN** per pre-registered stop rule. Cumulative variants evaluated across all lines = **`18`** (`12` archived + `6` standalone Transformer `V13–V18`; `V19` not run).
+  - **Overall Decision:** **`STOP_NO_SIGNAL_DETECTABLE_AT_GATE_POWER`** — Full 13-fold test and `V19` (`0.15/0.85` blend) **NOT RUN** per pre-registered stop rule.
+  - **Statistical & Interpretation Clarifications (Permanent Record):**
+    - **Gate conclusion:** **"No signal detectable at gate power (`MDE_AUC_80 ≈ 0.553–0.571`), not proven zero."**
+    - **Cumulative candidate variants evaluated across all lines:** **`18`** (`12` archived Stage 3.1/3.2 + `6` standalone Transformer `V13–V18`; `V19` not run).
+    - **Non-independence note:** The six standalone Transformer configurations (`V13–V18`) share the same M15 research data, labels, and 4 gate folds, so their results are **not independent evidence**.
+    - **Untested hypotheses:** Any post-hoc explanation of the observed Combined `SELL AUC ≈ 0.52–0.53` across `V13–V17` (while Era B SELL AUC was `0.48–0.51` and all 99% CIs included `0.50`) is **UNTESTED**, not a verified finding.
 
 | Variant | Name | Val AUC (4f×3s) | Comb BUY AUC `[99% CI]` (`MDE_80`) | Comb SELL AUC `[99% CI]` (`MDE_80`) | Era B BUY / SELL AUC | Comb BUY / SELL Lift R `[99% CI]` | Verdict |
 |:---|:---|---:|:---|:---|:---|:---|:---|
@@ -335,4 +340,4 @@ This log records every research hygiene action, data decision, code change, bug 
 | `V17` | `TF-C5-LargeW32` | `0.5135` | `0.5055` `[0.460, 0.551]` (`0.561`) | `0.5325` `[0.477, 0.585]` (`0.571`) | `0.4933 / 0.5055` | `+0.114 [-0.142,+0.404]` / `-0.025 [-0.342,+0.286]` | `NO_SIGNAL_AT_GATE_POWER` |
 | `V18` | `TF-C6-RawOHLC` | `0.5092` | `0.4734` `[0.435, 0.516]` (`0.553`) | `0.4980` `[0.451, 0.546]` (`0.563`) | `0.4708 / 0.4579` | `-0.036 [-0.238,+0.191]` / `-0.141 [-0.418,+0.152]` | `NO_SIGNAL_AT_GATE_POWER` |
 
-- **Status:** **Transformer optimization + standalone line STOPPED at Stage Gate** (`"no signal detectable at gate power"` — `MDE_AUC_80 ≈ 0.553–0.571` Combined, not proven zero). `data/holdout/` remains **SEALED** (`holdout_access.log` does not exist).
+- **Status (Tagged `research-closed-transformer-gate`):** **Transformer optimization + standalone line CLOSED at Stage Gate** (`"No signal detectable at gate power (MDE_AUC_80 ~0.553-0.571), not proven zero."`). Cumulative variants = `18` (`V19` not run). `data/holdout/` remains **SEALED** (`holdout_access.log` does not exist). See `docs/CLOSURE.md`.
