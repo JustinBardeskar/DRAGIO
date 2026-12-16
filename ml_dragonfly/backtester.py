@@ -17,7 +17,17 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from ml_dragonfly.cost_model import DEFAULT_COST_CONFIG, CostConfig, apply_cost_floor, compute_slippage
+from ml_dragonfly.cost_model import (
+    DEFAULT_COST_CONFIG,
+    CostConfig,
+    PricingVersion,
+    apply_cost_floor,
+    compute_slippage,
+    compute_trade_diagnostic_cost_r_v2,
+    resolve_v2_require_observed,
+    validate_v2_bar_quotes_for_step,
+    validate_v2_fill_bar_continuity,
+)
 from ml_dragonfly.exit_simulator import (
     BASELINE_EXIT_CONFIG,
     BarSnapshot,
@@ -81,6 +91,8 @@ def run_real_price_backtest(
     cost_config: CostConfig | None = None,
     allow_holdout: bool = False,
     reopen_cooldown_bars: int | None = None,
+    pricing_version: PricingVersion = "v1",
+    require_observed_quotes: bool | None = None,
 ) -> BacktestMetrics:
     """Simulate sequential 1-position-at-a-time trades using the unified exit simulator & shared cost floor."""
     assert_no_holdout_rows(candles_df, allow_holdout=allow_holdout)
@@ -101,7 +113,15 @@ def run_real_price_backtest(
         ecfg = replace(ecfg, reopen_cooldown_minutes=int(reopen_cooldown_bars))
 
     # Apply ONE shared cost floor ($0.24 normal, $0.32 rollover, cost_multiplier) to FILLS ONLY
-    priced = apply_cost_floor(candles_df, ccfg)
+    is_v2 = pricing_version == "v2"
+    req_obs = resolve_v2_require_observed(pricing_version, require_observed_quotes)
+    priced = apply_cost_floor(
+        candles_df,
+        ccfg,
+        pricing_version=pricing_version,
+        bar_minutes=1 if is_v2 else None,
+        require_observed_quotes=req_obs,
+    )
     bid_open = priced["open"].to_numpy(dtype=np.float64)
     bid_high = priced["high"].to_numpy(dtype=np.float64)
     bid_low = priced["low"].to_numpy(dtype=np.float64)
@@ -110,7 +130,18 @@ def run_real_price_backtest(
     ask_high = priced["ask_high"].to_numpy(dtype=np.float64)
     ask_low = priced["ask_low"].to_numpy(dtype=np.float64)
     ask_close = priced["ask_close"].to_numpy(dtype=np.float64)
+    ask_low_lower = priced["ask_low_lower"].to_numpy(dtype=np.float64) if is_v2 else None
+    ask_low_upper = priced["ask_low_upper"].to_numpy(dtype=np.float64) if is_v2 else None
     eff_spread = priced["effective_spread"].to_numpy(dtype=np.float64)
+    eff_open_spread = priced["effective_open_spread"].to_numpy(dtype=np.float64) if is_v2 else eff_spread
+    eff_close_spread = priced["effective_close_spread"].to_numpy(dtype=np.float64) if is_v2 else eff_spread
+    intrabar_status = priced["intrabar_ask_status"].to_numpy(dtype=object) if is_v2 else None
+    open_prov = priced["open_quote_provenance"].to_numpy(dtype=object) if is_v2 else None
+    close_prov = priced["close_quote_provenance"].to_numpy(dtype=object) if is_v2 else None
+    bar_times = pd.to_datetime(priced["time"], utc=True) if (is_v2 and "time" in priced.columns) else None
+    bar_close_times = pd.to_datetime(priced["close_time"], utc=True) if (is_v2 and "close_time" in priced.columns) else None
+    open_quote_times = pd.to_datetime(priced["open_quote_time"], utc=True) if (is_v2 and "open_quote_time" in priced.columns) else None
+    close_quote_times = pd.to_datetime(priced["close_quote_time"], utc=True) if (is_v2 and "close_quote_time" in priced.columns) else None
 
     atr = (
         features_df["m5_atr_14"].to_numpy(dtype=np.float64)
@@ -198,13 +229,33 @@ def run_real_price_backtest(
         fill_bar = i + 1
 
         # Unified realistic fill convention: NEXT BAR'S OPEN +/- effective spread and slippage
+        if is_v2:
+            validate_v2_fill_bar_continuity(
+                bar_times=bar_times,
+                bar_close_times=bar_close_times,
+                open_quote_times=open_quote_times,
+                signal_idx=i,
+                fill_idx=fill_bar,
+                bar_minutes=1,
+                path="m1_backtest",
+            )
         if act == LABEL_STRIKE_BUY:
             side = "BUY"
+            if is_v2:
+                ao_f = float(ask_open[fill_bar])
+                op_f = str(open_prov[fill_bar]) if open_prov is not None else "unknown"
+                if not np.isfinite(ao_f) or (req_obs and op_f != "observed"):
+                    raise ValueError(
+                        f"pricing_v2[m1_backtest]: invalid or unverified BUY entry ask_open at bar {fill_bar} "
+                        f"(ask_open={ao_f!r}, provenance={op_f!r})."
+                    )
             entry = ask_open[fill_bar] + slip
             tp = entry + tp_mult * a
             sl = entry - risk_dist
         else:
             side = "SELL"
+            if is_v2 and not np.isfinite(float(bid_open[fill_bar])):
+                raise ValueError(f"pricing_v2[m1_backtest]: non-finite SELL entry bid_open at bar {fill_bar}.")
             entry = bid_open[fill_bar] - slip
             tp = entry - tp_mult * a
             sl = entry + risk_dist
@@ -219,9 +270,41 @@ def run_real_price_backtest(
             max_bars=max_bars,
         )
 
+        dec_time = bar_times.iloc[i] if bar_times is not None else None
+        fill_time = bar_times.iloc[fill_bar] if bar_times is not None else None
         exit_bar = n - 1
         final_dec = None
         for j in range(fill_bar, n):
+            eff_ask_low = float(ask_low[j])
+            if is_v2:
+                eff_ask_low = validate_v2_bar_quotes_for_step(
+                    side=side,
+                    bar_idx=j,
+                    bid_open=float(bid_open[j]),
+                    bid_high=float(bid_high[j]),
+                    bid_low=float(bid_low[j]),
+                    bid_close=float(bid_close[j]),
+                    ask_open=float(ask_open[j]),
+                    ask_high=float(ask_high[j]),
+                    ask_low=float(ask_low[j]),
+                    ask_close=float(ask_close[j]),
+                    stop_loss=float(state.stop_loss),
+                    take_profit=float(state.take_profit),
+                    force_flat_now=bool(ecfg.use_flat_before_break and force_flat_arr[j]),
+                    is_time_exit_bar=bool(ecfg.use_time_exit and state.max_bars > 0 and (state.bars_held + 1) >= state.max_bars),
+                    intrabar_status=str(intrabar_status[j]) if intrabar_status is not None else "missing_or_invalid",
+                    open_provenance=str(open_prov[j]) if open_prov is not None else "unknown",
+                    close_provenance=str(close_prov[j]) if close_prov is not None else "unknown",
+                    require_observed_quotes=req_obs,
+                    ask_low_lower=float(ask_low_lower[j]) if ask_low_lower is not None else None,
+                    ask_low_upper=float(ask_low_upper[j]) if ask_low_upper is not None else None,
+                    path="m1_backtest",
+                    decision_time=dec_time,
+                    fill_time=fill_time,
+                    bar_time=bar_times.iloc[j] if bar_times is not None else None,
+                    bar_close_time=bar_close_times.iloc[j] if bar_close_times is not None else None,
+                    close_quote_time=close_quote_times.iloc[j] if close_quote_times is not None else None,
+                )
             bar = BarSnapshot(
                 bid_open=float(bid_open[j]),
                 bid_high=float(bid_high[j]),
@@ -229,7 +312,7 @@ def run_real_price_backtest(
                 bid_close=float(bid_close[j]),
                 ask_open=float(ask_open[j]),
                 ask_high=float(ask_high[j]),
-                ask_low=float(ask_low[j]),
+                ask_low=eff_ask_low,
                 ask_close=float(ask_close[j]),
                 atr=float(max(atr[j], 1e-6)),
                 time=None,  # force_flat_now is precomputed from calendar schedule for speed
@@ -252,6 +335,14 @@ def run_real_price_backtest(
 
         if not state.closed:
             # End of dataset slice: mark-to-market close on final bar
+            if is_v2 and side == "SELL":
+                ac_e = float(ask_close[exit_bar])
+                cp_e = str(close_prov[exit_bar]) if close_prov is not None else "unknown"
+                if not np.isfinite(ac_e) or (req_obs and cp_e != "observed"):
+                    raise ValueError(
+                        f"pricing_v2[m1_backtest]: invalid or unverified SELL END_OF_DATA ask_close at bar {exit_bar} "
+                        f"(ask_close={ac_e!r}, provenance={cp_e!r})."
+                    )
             end_px = (bid_close[exit_bar] - slip) if side == "BUY" else (ask_close[exit_bar] + slip)
             rem_r = ((end_px - entry) if side == "BUY" else (entry - end_px)) / risk_dist
             pnl_r = state.realized_r + state.remaining_weight * rem_r
@@ -277,30 +368,44 @@ def run_real_price_backtest(
             else:
                 sl_hits += 1
 
-        # Exact round-trip execution cost in R: 0.5*entry_spread + 0.5*exit_spread + entry_slip + exit_slip
+        # Diagnostic round-trip execution cost in R (STRICTLY separate from pnl_r/net_r; never deducted twice)
         exit_slip = 0.0 if exit_tag_rec == "TAKE_PROFIT" else (
             slip if (ecfg.apply_stop_slippage or exit_tag_rec in ("TIME_EXIT", "FLAT_BEFORE_BREAK", "END_OF_DATA")) else 0.0
         )
-        cost_r = (0.5 * eff_spread[fill_bar] + 0.5 * eff_spread[exit_bar] + slip + exit_slip) / risk_dist
+        if is_v2:
+            cost_r, exit_spread_status = compute_trade_diagnostic_cost_r_v2(
+                exit_tag=exit_tag_rec,
+                entry_open_spread=float(eff_open_spread[fill_bar]),
+                exit_open_spread=float(eff_open_spread[exit_bar]),
+                exit_close_spread=float(eff_close_spread[exit_bar]),
+                entry_slip=float(slip),
+                exit_slip=float(exit_slip),
+                risk_dist=float(risk_dist),
+            )
+        else:
+            cost_r = (0.5 * eff_spread[fill_bar] + 0.5 * eff_spread[exit_bar] + slip + exit_slip) / risk_dist
+            exit_spread_status = "v1_close_proxy"
 
         r_results.append(float(pnl_r))
         cost_r_results.append(float(cost_r))
-        trade_records.append(
-            {
-                "signal_bar": i,
-                "entry_bar": fill_bar,
-                "exit_bar": exit_bar,
-                "day_utc": str(day_strs[i]) if day_strs is not None else "",
-                "side": side,
-                "entry_price": float(entry),
-                "initial_stop_loss": float(sl),
-                "take_profit": float(tp),
-                "exit_tag": exit_tag_rec,
-                "pnl_r": float(pnl_r),
-                "cost_r": float(cost_r),
-                "gap_stop_filled": bool(state.gap_stop_filled),
-            }
-        )
+        rec: dict[str, Any] = {
+            "signal_bar": i,
+            "entry_bar": fill_bar,
+            "exit_bar": exit_bar,
+            "day_utc": str(day_strs[i]) if day_strs is not None else "",
+            "side": side,
+            "entry_price": float(entry),
+            "initial_stop_loss": float(sl),
+            "take_profit": float(tp),
+            "exit_tag": exit_tag_rec,
+            "pnl_r": float(pnl_r),
+            "cost_r": float(cost_r),
+            "gap_stop_filled": bool(state.gap_stop_filled),
+        }
+        if is_v2:
+            rec["exit_spread_status"] = exit_spread_status
+            rec["pricing_version"] = "v2"
+        trade_records.append(rec)
         i = exit_bar + 1
 
     trades_taken = len(r_results)
@@ -316,7 +421,11 @@ def run_real_price_backtest(
     win_rate = (len(wins) / trades_taken) * 100.0
     net_r = sum(r_results)
     expectancy_r = net_r / trades_taken
-    avg_cost_r = float(np.mean(cost_r_results))
+    if is_v2:
+        finite_costs = [c for c in cost_r_results if np.isfinite(c)]
+        avg_cost_r = float(np.mean(finite_costs)) if finite_costs else float("nan")
+    else:
+        avg_cost_r = float(np.mean(cost_r_results))
 
     eq = np.cumsum(r_results)
     peak = np.maximum.accumulate(np.concatenate(([0.0], eq)))

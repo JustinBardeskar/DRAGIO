@@ -31,7 +31,20 @@ import pandas as pd
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score
 
-from ml_dragonfly.cost_model import CostConfig, DEFAULT_COST_CONFIG, apply_cost_floor, compute_slippage
+from ml_dragonfly.cost_model import (
+    CostConfig,
+    DEFAULT_COST_CONFIG,
+    PricingVersion,
+    UNSUPPORTED_INTRABAR_STATUSES,
+    apply_cost_floor,
+    assert_v2_htf_input_contract,
+    compute_slippage,
+    compute_trade_diagnostic_cost_r_v2,
+    evaluate_v2_sell_tp_bounds_vectorized,
+    resolve_v2_require_observed,
+    validate_v2_bar_quotes_for_step,
+    validate_v2_fill_bar_continuity,
+)
 from ml_dragonfly.exit_simulator import BASELINE_EXIT_CONFIG, BarSnapshot, ExitConfig, TradeExitState, step_trade_exit
 from ml_dragonfly.holdout_guard import assert_no_holdout_rows
 from ml_dragonfly.htf_features import (
@@ -142,6 +155,21 @@ def _simulate_htf_side_vectorized(
     force_flat_arr: np.ndarray,
     ecfg: ExitConfig,
     ccfg: CostConfig,
+    validate_v2: bool = False,
+    ask_low_lower: np.ndarray | None = None,
+    ask_low_upper: np.ndarray | None = None,
+    eff_open_spread: np.ndarray | None = None,
+    eff_close_spread: np.ndarray | None = None,
+    intrabar_status: np.ndarray | None = None,
+    open_provenance: np.ndarray | None = None,
+    close_provenance: np.ndarray | None = None,
+    require_observed_quotes: bool = False,
+    bar_times: pd.Series | None = None,
+    bar_close_times: pd.Series | None = None,
+    open_quote_times: pd.Series | None = None,
+    close_quote_times: pd.Series | None = None,
+    bar_minutes: int = 15,
+    v2_path: str = "htf_labels",
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Exact vectorized equivalent of `step_trade_exit` supporting distinct `sl_tp_atr` & `slip_atr`."""
     m = len(valid_indices)
@@ -160,6 +188,33 @@ def _simulate_htf_side_vectorized(
     risk_dist = float(ecfg.sl_atr_mult) * a_sltp
 
     is_buy = side == "BUY"
+    if validate_v2:
+        for s_i, f_i in zip(valid_indices, fill_idx):
+            validate_v2_fill_bar_continuity(
+                bar_times=bar_times,
+                bar_close_times=bar_close_times,
+                open_quote_times=open_quote_times,
+                signal_idx=int(s_i),
+                fill_idx=int(f_i),
+                bar_minutes=bar_minutes,
+                path=v2_path,
+            )
+        if is_buy:
+            bad = ~np.isfinite(ask_open[fill_idx])
+            if require_observed_quotes and open_provenance is not None:
+                bad = bad | (open_provenance[fill_idx] != "observed")
+            if np.any(bad):
+                bi = int(fill_idx[np.flatnonzero(bad)[0]])
+                raise ValueError(
+                    f"pricing_v2[{v2_path}]: invalid or unverified HTF BUY entry ask_open at bar {bi} "
+                    f"(ask_open={ask_open[bi]!r}, provenance={open_provenance[bi] if open_provenance is not None else 'unknown'!r})."
+                )
+        else:
+            bad = ~np.isfinite(bid_open[fill_idx])
+            if np.any(bad):
+                bi = int(fill_idx[np.flatnonzero(bad)[0]])
+                raise ValueError(f"pricing_v2[{v2_path}]: non-finite HTF SELL entry bid_open at bar {bi}.")
+
     if is_buy:
         entry = ask_open[fill_idx] + mkt_slip
         sl = entry - risk_dist
@@ -178,6 +233,14 @@ def _simulate_htf_side_vectorized(
             break
         j = valid_indices[act_pos] + step
 
+        if validate_v2:
+            bad_bid = ~(
+                np.isfinite(bid_open[j]) & np.isfinite(bid_high[j]) & np.isfinite(bid_low[j]) & np.isfinite(bid_close[j])
+            )
+            if np.any(bad_bid):
+                bi = int(j[np.flatnonzero(bad_bid)[0]])
+                raise ValueError(f"pricing_v2: non-finite HTF bid OHLC at bar {bi}.")
+
         e_a = entry[act_pos]
         sl_a = sl[act_pos]
         rd_a = risk_dist[act_pos]
@@ -191,7 +254,28 @@ def _simulate_htf_side_vectorized(
             sl_fill = np.where(gap_hit, bid_open[j] - sslip_a, sl_a - sslip_a)
             sl_r = (sl_fill - e_a) / rd_a
         else:
+            if validate_v2:
+                bad_ao = ~np.isfinite(ask_open[j])
+                if require_observed_quotes and open_provenance is not None:
+                    bad_ao = bad_ao | (open_provenance[j] != "observed")
+                if np.any(bad_ao):
+                    bi = int(j[np.flatnonzero(bad_ao)[0]])
+                    raise ValueError(f"pricing_v2: invalid or unverified HTF SELL ask_open at bar {bi}.")
             gap_hit = ask_open[j] >= sl_a
+            if validate_v2:
+                need_ah = ~gap_hit
+                if np.any(need_ah):
+                    j_ah = j[need_ah]
+                    bad_ah = ~np.isfinite(ask_high[j_ah])
+                    if np.any(bad_ah):
+                        bi = int(j_ah[np.flatnonzero(bad_ah)[0]])
+                        st = str(intrabar_status[bi]) if intrabar_status is not None else "missing_or_invalid"
+                        if st in UNSUPPORTED_INTRABAR_STATUSES:
+                            raise NotImplementedError(
+                                f"pricing_v2: HTF SELL intrabar stop check at bar {bi} is unsupported "
+                                f"(intrabar_ask_status={st!r})."
+                            )
+                        raise ValueError(f"pricing_v2: missing/invalid HTF ask_high at bar {bi} (status={st!r}).")
             low_hit = (~gap_hit) & (ask_high[j] >= sl_a)
             sl_hit = gap_hit | low_hit
             sl_fill = np.where(gap_hit, ask_open[j] + sslip_a, sl_a + sslip_a)
@@ -216,7 +300,26 @@ def _simulate_htf_side_vectorized(
             tp_hit = bid_high[j_r] >= tp[rem_pos]
             tp_r = (tp[rem_pos] - entry[rem_pos]) / risk_dist[rem_pos]
         else:
-            tp_hit = ask_low[j_r] <= tp[rem_pos]
+            if validate_v2:
+                lo_arr = ask_low_lower[j_r] if ask_low_lower is not None else ask_low[j_r]
+                hi_arr = ask_low_upper[j_r] if ask_low_upper is not None else ask_low[j_r]
+                st_arr = (
+                    intrabar_status[j_r]
+                    if intrabar_status is not None
+                    else np.full(len(j_r), "missing_or_invalid", dtype=object)
+                )
+                tp_hit = evaluate_v2_sell_tp_bounds_vectorized(
+                    tp=tp[rem_pos],
+                    lower_bound=lo_arr,
+                    upper_bound=hi_arr,
+                    intrabar_status=st_arr,
+                    bar_indices=j_r,
+                    signal_indices=valid_indices[rem_pos],
+                    bar_times=bar_times,
+                    path=v2_path,
+                )
+            else:
+                tp_hit = ask_low[j_r] <= tp[rem_pos]
             tp_r = (entry[rem_pos] - tp[rem_pos]) / risk_dist[rem_pos]
 
         if np.any(tp_hit):
@@ -240,10 +343,21 @@ def _simulate_htf_side_vectorized(
                 fl = np.flatnonzero(ff_hit)
                 fp = rem2_pos[fl]
                 jf = j_r2[fl]
+                if validate_v2 and bar_close_times is not None and close_quote_times is not None:
+                    for bi in jf:
+                        if (pd.Timestamp(bar_close_times.iloc[int(bi)]) - pd.Timestamp(close_quote_times.iloc[int(bi)])) > pd.Timedelta(minutes=1):
+                            raise ValueError(f"pricing_v2[{v2_path}]: FLAT_BEFORE_BREAK at bar {int(bi)} missing final M1 bar.")
                 if is_buy:
                     ff_px = bid_close[jf] - mkt_slip[fp]
                     ff_r = (ff_px - entry[fp]) / risk_dist[fp]
                 else:
+                    if validate_v2:
+                        bad_ac = ~np.isfinite(ask_close[jf])
+                        if require_observed_quotes and close_provenance is not None:
+                            bad_ac = bad_ac | (close_provenance[jf] != "observed")
+                        if np.any(bad_ac):
+                            bi = int(jf[np.flatnonzero(bad_ac)[0]])
+                            raise ValueError(f"pricing_v2[{v2_path}]: invalid or unverified HTF SELL FLAT_BEFORE_BREAK ask_close at bar {bi}.")
                     ff_px = ask_close[jf] + mkt_slip[fp]
                     ff_r = (entry[fp] - ff_px) / risk_dist[fp]
                 net_r[fp] = ff_r
@@ -256,10 +370,21 @@ def _simulate_htf_side_vectorized(
 
         # 4. Time Exit
         if ecfg.use_time_exit and step >= max_bars and len(rem2_pos) > 0:
+            if validate_v2 and bar_close_times is not None and close_quote_times is not None:
+                for bi in j_r2:
+                    if (pd.Timestamp(bar_close_times.iloc[int(bi)]) - pd.Timestamp(close_quote_times.iloc[int(bi)])) > pd.Timedelta(minutes=1):
+                        raise ValueError(f"pricing_v2[{v2_path}]: TIME_EXIT at bar {int(bi)} missing final M1 bar.")
             if is_buy:
                 tx_px = bid_close[j_r2] - mkt_slip[rem2_pos]
                 tx_r = (tx_px - entry[rem2_pos]) / risk_dist[rem2_pos]
             else:
+                if validate_v2:
+                    bad_ac = ~np.isfinite(ask_close[j_r2])
+                    if require_observed_quotes and close_provenance is not None:
+                        bad_ac = bad_ac | (close_provenance[j_r2] != "observed")
+                    if np.any(bad_ac):
+                        bi = int(j_r2[np.flatnonzero(bad_ac)[0]])
+                        raise ValueError(f"pricing_v2[{v2_path}]: invalid or unverified HTF SELL TIME_EXIT ask_close at bar {bi}.")
                 tx_px = ask_close[j_r2] + mkt_slip[rem2_pos]
                 tx_r = (entry[rem2_pos] - tx_px) / risk_dist[rem2_pos]
             net_r[rem2_pos] = tx_r
@@ -269,7 +394,20 @@ def _simulate_htf_side_vectorized(
 
     ex_slip = np.where(exit_tags == "TAKE_PROFIT", 0.0, mkt_slip)
     safe_ex = np.maximum(exit_bars, fill_idx)
-    cost_r = (0.5 * eff_spread[fill_idx] + 0.5 * eff_spread[safe_ex] + mkt_slip + ex_slip) / risk_dist
+    if validate_v2 and eff_open_spread is not None and eff_close_spread is not None:
+        for idx_k in range(m):
+            c_val, _ = compute_trade_diagnostic_cost_r_v2(
+                exit_tag=str(exit_tags[idx_k]),
+                entry_open_spread=float(eff_open_spread[fill_idx[idx_k]]),
+                exit_open_spread=float(eff_open_spread[safe_ex[idx_k]]),
+                exit_close_spread=float(eff_close_spread[safe_ex[idx_k]]),
+                entry_slip=float(mkt_slip[idx_k]),
+                exit_slip=float(ex_slip[idx_k]),
+                risk_dist=float(risk_dist[idx_k]),
+            )
+            cost_r[idx_k] = c_val
+    else:
+        cost_r = (0.5 * eff_spread[fill_idx] + 0.5 * eff_spread[safe_ex] + mkt_slip + ex_slip) / risk_dist
     return net_r, exit_bars, exit_tags, cost_r
 
 
@@ -281,11 +419,23 @@ def build_htf_labels(
     r_min: float = DEFAULT_R_MIN,
     cost_config: CostConfig = DEFAULT_COST_CONFIG,
     slippage_basis: str = "m5_atr",
+    pricing_version: PricingVersion = "v1",
+    require_observed_quotes: bool | None = None,
 ) -> HTFLabelData:
     """Compute unified simulator labels & exact per-bar net_r / cost_r for `spec`."""
     n = len(tf_df)
     ecfg = replace(BASELINE_EXIT_CONFIG, max_bars=int(spec.max_bars))
-    priced = apply_cost_floor(tf_df, cost_config)
+    is_v2 = pricing_version == "v2"
+    req_obs = resolve_v2_require_observed(pricing_version, require_observed_quotes)
+    if is_v2:
+        assert_v2_htf_input_contract(tf_df, path=f"htf_labels_{spec.name}")
+    priced = apply_cost_floor(
+        tf_df,
+        cost_config,
+        pricing_version=pricing_version,
+        bar_minutes=int(spec.bar_minutes) if is_v2 else None,
+        require_observed_quotes=req_obs,
+    )
     bo = priced["open"].to_numpy(dtype=np.float64)
     bh = priced["high"].to_numpy(dtype=np.float64)
     bl = priced["low"].to_numpy(dtype=np.float64)
@@ -294,7 +444,18 @@ def build_htf_labels(
     ah = priced["ask_high"].to_numpy(dtype=np.float64)
     al = priced["ask_low"].to_numpy(dtype=np.float64)
     ac = priced["ask_close"].to_numpy(dtype=np.float64)
+    al_lo = priced["ask_low_lower"].to_numpy(dtype=np.float64) if is_v2 else None
+    al_hi = priced["ask_low_upper"].to_numpy(dtype=np.float64) if is_v2 else None
     sp = priced["effective_spread"].to_numpy(dtype=np.float64)
+    sp_open = priced["effective_open_spread"].to_numpy(dtype=np.float64) if is_v2 else None
+    sp_close = priced["effective_close_spread"].to_numpy(dtype=np.float64) if is_v2 else None
+    intrabar_st = priced["intrabar_ask_status"].to_numpy(dtype=object) if is_v2 else None
+    open_prov = priced["open_quote_provenance"].to_numpy(dtype=object) if is_v2 else None
+    close_prov = priced["close_quote_provenance"].to_numpy(dtype=object) if is_v2 else None
+    bar_times = pd.to_datetime(priced["time"], utc=True) if (is_v2 and "time" in priced.columns) else None
+    bar_close_times = pd.to_datetime(priced["close_time"], utc=True) if (is_v2 and "close_time" in priced.columns) else None
+    open_quote_times = pd.to_datetime(priced["open_quote_time"], utc=True) if (is_v2 and "open_quote_time" in priced.columns) else None
+    close_quote_times = pd.to_datetime(priced["close_quote_time"], utc=True) if (is_v2 and "close_quote_time" in priced.columns) else None
 
     tf_atr = feat_df["tf_atr_14"].to_numpy(dtype=np.float64)
     slip_atr = (
@@ -316,11 +477,23 @@ def build_htf_labels(
         side="BUY", valid_indices=v_idx, bid_open=bo, bid_high=bh, bid_low=bl, bid_close=bc,
         ask_open=ao, ask_high=ah, ask_low=al, ask_close=ac, eff_spread=sp,
         sl_tp_atr=tf_atr, slip_atr=slip_atr, force_flat_arr=force_flat, ecfg=ecfg, ccfg=cost_config,
+        validate_v2=is_v2, ask_low_lower=al_lo, ask_low_upper=al_hi,
+        eff_open_spread=sp_open, eff_close_spread=sp_close,
+        intrabar_status=intrabar_st, open_provenance=open_prov, close_provenance=close_prov,
+        require_observed_quotes=req_obs, bar_times=bar_times, bar_close_times=bar_close_times,
+        open_quote_times=open_quote_times, close_quote_times=close_quote_times,
+        bar_minutes=int(spec.bar_minutes), v2_path=f"htf_labels_{spec.name}",
     )
     sr, sex, stag, scost = _simulate_htf_side_vectorized(
         side="SELL", valid_indices=v_idx, bid_open=bo, bid_high=bh, bid_low=bl, bid_close=bc,
         ask_open=ao, ask_high=ah, ask_low=al, ask_close=ac, eff_spread=sp,
         sl_tp_atr=tf_atr, slip_atr=slip_atr, force_flat_arr=force_flat, ecfg=ecfg, ccfg=cost_config,
+        validate_v2=is_v2, ask_low_lower=al_lo, ask_low_upper=al_hi,
+        eff_open_spread=sp_open, eff_close_spread=sp_close,
+        intrabar_status=intrabar_st, open_provenance=open_prov, close_provenance=close_prov,
+        require_observed_quotes=req_obs, bar_times=bar_times, bar_close_times=bar_close_times,
+        open_quote_times=open_quote_times, close_quote_times=close_quote_times,
+        bar_minutes=int(spec.bar_minutes), v2_path=f"htf_labels_{spec.name}",
     )
 
     buy_net_r = np.zeros(n, dtype=np.float64)
@@ -367,6 +540,8 @@ def run_htf_backtest(
     *,
     cost_config: CostConfig = DEFAULT_COST_CONFIG,
     slippage_basis: str = "m5_atr",
+    pricing_version: PricingVersion = "v1",
+    require_observed_quotes: bool | None = None,
 ) -> list[dict[str, Any]]:
     """Sequential single-position-at-a-time HTF backtest calling `step_trade_exit` directly."""
     assert_no_holdout_rows(tf_df, symbol="XAUUSD", allow_holdout=False)
@@ -375,7 +550,18 @@ def run_htf_backtest(
         return []
 
     ecfg = replace(BASELINE_EXIT_CONFIG, max_bars=int(spec.max_bars))
-    priced = apply_cost_floor(tf_df, cost_config)
+    is_v2 = pricing_version == "v2"
+    req_obs = resolve_v2_require_observed(pricing_version, require_observed_quotes)
+    v2_path = f"htf_backtest_{spec.name}"
+    if is_v2:
+        assert_v2_htf_input_contract(tf_df, path=v2_path)
+    priced = apply_cost_floor(
+        tf_df,
+        cost_config,
+        pricing_version=pricing_version,
+        bar_minutes=int(spec.bar_minutes) if is_v2 else None,
+        require_observed_quotes=req_obs,
+    )
     bo = priced["open"].to_numpy(dtype=np.float64)
     bh = priced["high"].to_numpy(dtype=np.float64)
     bl = priced["low"].to_numpy(dtype=np.float64)
@@ -384,7 +570,18 @@ def run_htf_backtest(
     ah = priced["ask_high"].to_numpy(dtype=np.float64)
     al = priced["ask_low"].to_numpy(dtype=np.float64)
     ac = priced["ask_close"].to_numpy(dtype=np.float64)
+    al_lo = priced["ask_low_lower"].to_numpy(dtype=np.float64) if is_v2 else None
+    al_hi = priced["ask_low_upper"].to_numpy(dtype=np.float64) if is_v2 else None
     sp = priced["effective_spread"].to_numpy(dtype=np.float64)
+    sp_open = priced["effective_open_spread"].to_numpy(dtype=np.float64) if is_v2 else sp
+    sp_close = priced["effective_close_spread"].to_numpy(dtype=np.float64) if is_v2 else sp
+    intrabar_st = priced["intrabar_ask_status"].to_numpy(dtype=object) if is_v2 else None
+    open_prov = priced["open_quote_provenance"].to_numpy(dtype=object) if is_v2 else None
+    close_prov = priced["close_quote_provenance"].to_numpy(dtype=object) if is_v2 else None
+    bar_times = pd.to_datetime(priced["time"], utc=True) if (is_v2 and "time" in priced.columns) else None
+    bar_close_times = pd.to_datetime(priced["close_time"], utc=True) if (is_v2 and "close_time" in priced.columns) else None
+    open_quote_times = pd.to_datetime(priced["open_quote_time"], utc=True) if (is_v2 and "open_quote_time" in priced.columns) else None
+    close_quote_times = pd.to_datetime(priced["close_quote_time"], utc=True) if (is_v2 and "close_quote_time" in priced.columns) else None
 
     tf_atr = feat_df["tf_atr_14"].to_numpy(dtype=np.float64)
     slip_atr = (
@@ -411,13 +608,34 @@ def run_htf_backtest(
         risk_dist = float(ecfg.sl_atr_mult) * a_sltp
         fill_bar = i + 1
 
+        if is_v2:
+            validate_v2_fill_bar_continuity(
+                bar_times=bar_times,
+                bar_close_times=bar_close_times,
+                open_quote_times=open_quote_times,
+                signal_idx=i,
+                fill_idx=fill_bar,
+                bar_minutes=int(spec.bar_minutes),
+                path=v2_path,
+            )
+
         if act == LABEL_STRIKE_BUY:
             side = "BUY"
+            if is_v2:
+                ao_f = float(ao[fill_bar])
+                op_f = str(open_prov[fill_bar]) if open_prov is not None else "unknown"
+                if not np.isfinite(ao_f) or (req_obs and op_f != "observed"):
+                    raise ValueError(
+                        f"pricing_v2[{v2_path}]: invalid or unverified HTF BUY entry ask_open at bar {fill_bar} "
+                        f"(ask_open={ao_f!r}, provenance={op_f!r})."
+                    )
             entry = float(ao[fill_bar]) + slip
             sl = entry - risk_dist
             tp = entry + float(ecfg.tp_atr_mult) * a_sltp
         else:
             side = "SELL"
+            if is_v2 and not np.isfinite(float(bo[fill_bar])):
+                raise ValueError(f"pricing_v2[{v2_path}]: non-finite HTF SELL entry bid_open at bar {fill_bar}.")
             entry = float(bo[fill_bar]) - slip
             sl = entry + risk_dist
             tp = entry - float(ecfg.tp_atr_mult) * a_sltp
@@ -433,8 +651,40 @@ def run_htf_backtest(
             max_bars=int(spec.max_bars),
         )
 
+        dec_time = bar_times.iloc[i] if bar_times is not None else None
+        fill_time = bar_times.iloc[fill_bar] if bar_times is not None else None
         exit_bar = n - 1
         for j in range(fill_bar, n):
+            eff_ask_low = float(al[j])
+            if is_v2:
+                eff_ask_low = validate_v2_bar_quotes_for_step(
+                    side=side,
+                    bar_idx=j,
+                    bid_open=float(bo[j]),
+                    bid_high=float(bh[j]),
+                    bid_low=float(bl[j]),
+                    bid_close=float(bc[j]),
+                    ask_open=float(ao[j]),
+                    ask_high=float(ah[j]),
+                    ask_low=float(al[j]),
+                    ask_close=float(ac[j]),
+                    stop_loss=float(state.stop_loss),
+                    take_profit=float(state.take_profit),
+                    force_flat_now=bool(ecfg.use_flat_before_break and force_flat[j]),
+                    is_time_exit_bar=bool(ecfg.use_time_exit and state.max_bars > 0 and (state.bars_held + 1) >= state.max_bars),
+                    intrabar_status=str(intrabar_st[j]) if intrabar_st is not None else "missing_or_invalid",
+                    open_provenance=str(open_prov[j]) if open_prov is not None else "unknown",
+                    close_provenance=str(close_prov[j]) if close_prov is not None else "unknown",
+                    require_observed_quotes=req_obs,
+                    ask_low_lower=float(al_lo[j]) if al_lo is not None else None,
+                    ask_low_upper=float(al_hi[j]) if al_hi is not None else None,
+                    path=v2_path,
+                    decision_time=dec_time,
+                    fill_time=fill_time,
+                    bar_time=bar_times.iloc[j] if bar_times is not None else None,
+                    bar_close_time=bar_close_times.iloc[j] if bar_close_times is not None else None,
+                    close_quote_time=close_quote_times.iloc[j] if close_quote_times is not None else None,
+                )
             bar = BarSnapshot(
                 bid_open=float(bo[j]),
                 bid_high=float(bh[j]),
@@ -442,7 +692,7 @@ def run_htf_backtest(
                 bid_close=float(bc[j]),
                 ask_open=float(ao[j]),
                 ask_high=float(ah[j]),
-                ask_low=float(al[j]),
+                ask_low=eff_ask_low,
                 ask_close=float(ac[j]),
                 atr=a_slip,
                 time=None,
@@ -461,6 +711,13 @@ def run_htf_backtest(
                 break
 
         if not state.closed:
+            if is_v2 and side == "SELL":
+                ac_e = float(ac[exit_bar])
+                cp_e = str(close_prov[exit_bar]) if close_prov is not None else "unknown"
+                if not np.isfinite(ac_e) or (req_obs and cp_e != "observed"):
+                    raise ValueError(
+                        f"pricing_v2[{v2_path}]: invalid or unverified HTF SELL END_OF_DATA ask_close at bar {exit_bar}."
+                    )
             end_px = (float(bc[exit_bar]) - slip) if side == "BUY" else (float(ac[exit_bar]) + slip)
             pnl_r = ((end_px - entry) if side == "BUY" else (entry - end_px)) / risk_dist
             exit_tag = "END_OF_DATA"
@@ -469,21 +726,38 @@ def run_htf_backtest(
             exit_tag = str(state.exit_tag or "")
 
         ex_slip = 0.0 if exit_tag == "TAKE_PROFIT" else slip
-        cost_r = (0.5 * float(sp[fill_bar]) + 0.5 * float(sp[exit_bar]) + slip + ex_slip) / risk_dist
+        if is_v2:
+            cost_r, exit_spread_status = compute_trade_diagnostic_cost_r_v2(
+                exit_tag=exit_tag,
+                entry_open_spread=float(sp_open[fill_bar]),
+                exit_open_spread=float(sp_open[exit_bar]),
+                exit_close_spread=float(sp_close[exit_bar]),
+                entry_slip=float(slip),
+                exit_slip=float(ex_slip),
+                risk_dist=float(risk_dist),
+            )
+        else:
+            cost_r = (0.5 * float(sp[fill_bar]) + 0.5 * float(sp[exit_bar]) + slip + ex_slip) / risk_dist
+            exit_spread_status = "v1_close_proxy"
 
-        records.append(
-            {
-                "signal_bar": i,
-                "entry_bar": fill_bar,
-                "exit_bar": exit_bar,
-                "day_utc": str(day_strs[i]),
-                "side": side,
-                "pnl_r": float(pnl_r),
-                "cost_r": float(cost_r),
-                "exit_tag": exit_tag,
-                "gap_stop_filled": bool(state.gap_stop_filled),
-            }
-        )
+        rec: dict[str, Any] = {
+            "signal_bar": i,
+            "entry_bar": fill_bar,
+            "exit_bar": exit_bar,
+            "day_utc": str(day_strs[i]),
+            "side": side,
+            "pnl_r": float(pnl_r),
+            "cost_r": float(cost_r),
+            "exit_tag": exit_tag,
+            "gap_stop_filled": bool(state.gap_stop_filled),
+        }
+        if is_v2:
+            rec["entry_price"] = float(entry)
+            rec["initial_stop_loss"] = float(sl)
+            rec["take_profit"] = float(tp)
+            rec["exit_spread_status"] = exit_spread_status
+            rec["pricing_version"] = "v2"
+        records.append(rec)
         i = exit_bar + 1
 
     return records

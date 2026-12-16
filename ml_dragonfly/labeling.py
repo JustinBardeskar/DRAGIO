@@ -22,7 +22,18 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from ml_dragonfly.cost_model import CostConfig, DEFAULT_COST_CONFIG, apply_cost_floor, compute_slippage
+from ml_dragonfly.cost_model import (
+    CostConfig,
+    DEFAULT_COST_CONFIG,
+    PricingVersion,
+    UNSUPPORTED_INTRABAR_STATUSES,
+    apply_cost_floor,
+    compute_slippage,
+    evaluate_v2_sell_tp_bounds_vectorized,
+    resolve_v2_require_observed,
+    validate_v2_bar_quotes_for_step,
+    validate_v2_fill_bar_continuity,
+)
 from ml_dragonfly.exit_simulator import (
     BASELINE_EXIT_CONFIG,
     BarSnapshot,
@@ -83,6 +94,18 @@ def _simulate_single_trade_exact(
     force_flat_arr: np.ndarray,
     ecfg: ExitConfig,
     ccfg: CostConfig,
+    validate_v2: bool = False,
+    ask_low_lower: np.ndarray | None = None,
+    ask_low_upper: np.ndarray | None = None,
+    intrabar_status: np.ndarray | None = None,
+    open_provenance: np.ndarray | None = None,
+    close_provenance: np.ndarray | None = None,
+    require_observed_quotes: bool = False,
+    bar_times: pd.Series | None = None,
+    bar_close_times: pd.Series | None = None,
+    open_quote_times: pd.Series | None = None,
+    close_quote_times: pd.Series | None = None,
+    v2_path: str = "m1_scalar_labels",
 ) -> tuple[float, int, str]:
     """Direct per-trade simulation calling `step_trade_exit` (canonical reference implementation)."""
     n = len(bid_open)
@@ -90,6 +113,28 @@ def _simulate_single_trade_exact(
     a = max(float(atr[signal_idx]), 1e-6)
     slip = compute_slippage(a, ccfg)
     risk_dist = float(ecfg.sl_atr_mult) * a
+
+    if validate_v2:
+        validate_v2_fill_bar_continuity(
+            bar_times=bar_times,
+            bar_close_times=bar_close_times,
+            open_quote_times=open_quote_times,
+            signal_idx=signal_idx,
+            fill_idx=fill_bar,
+            bar_minutes=1,
+            path=v2_path,
+        )
+        if side == "BUY":
+            ao_f = float(ask_open[fill_bar])
+            op_f = str(open_provenance[fill_bar]) if open_provenance is not None else "unknown"
+            if not np.isfinite(ao_f) or (require_observed_quotes and op_f != "observed"):
+                raise ValueError(
+                    f"pricing_v2[{v2_path}]: invalid or unverified BUY entry ask_open at bar {fill_bar} "
+                    f"(ask_open={ao_f!r}, provenance={op_f!r})."
+                )
+        else:
+            if not np.isfinite(float(bid_open[fill_bar])):
+                raise ValueError(f"pricing_v2[{v2_path}]: non-finite SELL entry bid_open at bar {fill_bar}.")
 
     if side == "BUY":
         entry = float(ask_open[fill_bar]) + slip
@@ -110,9 +155,42 @@ def _simulate_single_trade_exact(
         max_bars=int(ecfg.max_bars),
     )
 
+    dec_time = bar_times.iloc[signal_idx] if bar_times is not None else None
+    fill_time = bar_times.iloc[fill_bar] if bar_times is not None else None
+
     end_j = min(n, fill_bar + int(ecfg.max_bars))
     exit_bar = end_j - 1
     for j in range(fill_bar, end_j):
+        eff_ask_low = float(ask_low[j])
+        if validate_v2:
+            eff_ask_low = validate_v2_bar_quotes_for_step(
+                side=side,
+                bar_idx=j,
+                bid_open=float(bid_open[j]),
+                bid_high=float(bid_high[j]),
+                bid_low=float(bid_low[j]),
+                bid_close=float(bid_close[j]),
+                ask_open=float(ask_open[j]),
+                ask_high=float(ask_high[j]),
+                ask_low=float(ask_low[j]),
+                ask_close=float(ask_close[j]),
+                stop_loss=float(state.stop_loss),
+                take_profit=float(state.take_profit),
+                force_flat_now=bool(ecfg.use_flat_before_break and force_flat_arr[j]),
+                is_time_exit_bar=bool(ecfg.use_time_exit and state.max_bars > 0 and (state.bars_held + 1) >= state.max_bars),
+                intrabar_status=str(intrabar_status[j]) if intrabar_status is not None else "missing_or_invalid",
+                open_provenance=str(open_provenance[j]) if open_provenance is not None else "unknown",
+                close_provenance=str(close_provenance[j]) if close_provenance is not None else "unknown",
+                require_observed_quotes=require_observed_quotes,
+                ask_low_lower=float(ask_low_lower[j]) if ask_low_lower is not None else None,
+                ask_low_upper=float(ask_low_upper[j]) if ask_low_upper is not None else None,
+                path=v2_path,
+                decision_time=dec_time,
+                fill_time=fill_time,
+                bar_time=bar_times.iloc[j] if bar_times is not None else None,
+                bar_close_time=bar_close_times.iloc[j] if bar_close_times is not None else None,
+                close_quote_time=close_quote_times.iloc[j] if close_quote_times is not None else None,
+            )
         bar = BarSnapshot(
             bid_open=float(bid_open[j]),
             bid_high=float(bid_high[j]),
@@ -120,7 +198,7 @@ def _simulate_single_trade_exact(
             bid_close=float(bid_close[j]),
             ask_open=float(ask_open[j]),
             ask_high=float(ask_high[j]),
-            ask_low=float(ask_low[j]),
+            ask_low=eff_ask_low,
             ask_close=float(ask_close[j]),
             atr=float(max(atr[j], 1e-6)),
             time=None,
@@ -141,6 +219,14 @@ def _simulate_single_trade_exact(
             return float(state.realized_r), exit_bar, str(state.exit_tag or "")
 
     # End of data before max_bars
+    if validate_v2 and side == "SELL":
+        ac_e = float(ask_close[exit_bar])
+        cp_e = str(close_provenance[exit_bar]) if close_provenance is not None else "unknown"
+        if not np.isfinite(ac_e) or (require_observed_quotes and cp_e != "observed"):
+            raise ValueError(
+                f"pricing_v2: invalid or unverified SELL END_OF_DATA ask_close at bar {exit_bar} "
+                f"(ask_close={ac_e!r}, provenance={cp_e!r})."
+            )
     end_px = (float(bid_close[exit_bar]) - slip) if side == "BUY" else (float(ask_close[exit_bar]) + slip)
     rem_r = ((end_px - entry) if side == "BUY" else (entry - end_px)) / risk_dist
     return float(state.realized_r + state.remaining_weight * rem_r), exit_bar, "END_OF_DATA"
@@ -162,6 +248,17 @@ def _simulate_side_vectorized_baseline(
     force_flat_arr: np.ndarray,
     ecfg: ExitConfig,
     ccfg: CostConfig,
+    validate_v2: bool = False,
+    ask_low_lower: np.ndarray | None = None,
+    ask_low_upper: np.ndarray | None = None,
+    intrabar_status: np.ndarray | None = None,
+    open_provenance: np.ndarray | None = None,
+    close_provenance: np.ndarray | None = None,
+    require_observed_quotes: bool = False,
+    bar_times: pd.Series | None = None,
+    bar_close_times: pd.Series | None = None,
+    open_quote_times: pd.Series | None = None,
+    v2_path: str = "m1_vectorized_labels",
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Exact 48-step NumPy vectorized equivalent of `step_trade_exit` for `BASELINE_EXIT_CONFIG`.
 
@@ -182,6 +279,33 @@ def _simulate_side_vectorized_baseline(
     risk_dist = float(ecfg.sl_atr_mult) * a
 
     is_buy = side == "BUY"
+    if validate_v2:
+        for s_i, f_i in zip(valid_indices, fill_idx):
+            validate_v2_fill_bar_continuity(
+                bar_times=bar_times,
+                bar_close_times=bar_close_times,
+                open_quote_times=open_quote_times,
+                signal_idx=int(s_i),
+                fill_idx=int(f_i),
+                bar_minutes=1,
+                path=v2_path,
+            )
+        if is_buy:
+            bad = ~np.isfinite(ask_open[fill_idx])
+            if require_observed_quotes and open_provenance is not None:
+                bad = bad | (open_provenance[fill_idx] != "observed")
+            if np.any(bad):
+                bi = int(fill_idx[np.flatnonzero(bad)[0]])
+                raise ValueError(
+                    f"pricing_v2[{v2_path}]: invalid or unverified BUY entry ask_open at bar {bi} "
+                    f"(ask_open={ask_open[bi]!r}, provenance={open_provenance[bi] if open_provenance is not None else 'unknown'!r})."
+                )
+        else:
+            bad = ~np.isfinite(bid_open[fill_idx])
+            if np.any(bad):
+                bi = int(fill_idx[np.flatnonzero(bad)[0]])
+                raise ValueError(f"pricing_v2[{v2_path}]: non-finite SELL entry bid_open at bar {bi}.")
+
     if is_buy:
         entry = ask_open[fill_idx] + mkt_slip
         sl = entry - risk_dist
@@ -200,6 +324,14 @@ def _simulate_side_vectorized_baseline(
             break
         j = valid_indices[act_pos] + step
 
+        if validate_v2:
+            bad_bid = ~(
+                np.isfinite(bid_open[j]) & np.isfinite(bid_high[j]) & np.isfinite(bid_low[j]) & np.isfinite(bid_close[j])
+            )
+            if np.any(bad_bid):
+                bi = int(j[np.flatnonzero(bad_bid)[0]])
+                raise ValueError(f"pricing_v2: non-finite bid OHLC at bar {bi}.")
+
         e_a = entry[act_pos]
         sl_a = sl[act_pos]
         tp_a = tp[act_pos]
@@ -215,7 +347,31 @@ def _simulate_side_vectorized_baseline(
             sl_fill = np.where(gap_hit, bid_open[j] - sslip_a, sl_a - sslip_a)
             sl_r = (sl_fill - e_a) / rd_a
         else:
+            if validate_v2:
+                bad_ao = ~np.isfinite(ask_open[j])
+                if require_observed_quotes and open_provenance is not None:
+                    bad_ao = bad_ao | (open_provenance[j] != "observed")
+                if np.any(bad_ao):
+                    bi = int(j[np.flatnonzero(bad_ao)[0]])
+                    raise ValueError(
+                        f"pricing_v2: invalid or unverified SELL ask_open at bar {bi} "
+                        f"(ask_open={ask_open[bi]!r})."
+                    )
             gap_hit = ask_open[j] >= sl_a
+            if validate_v2:
+                need_ah = ~gap_hit
+                if np.any(need_ah):
+                    j_ah = j[need_ah]
+                    bad_ah = ~np.isfinite(ask_high[j_ah])
+                    if np.any(bad_ah):
+                        bi = int(j_ah[np.flatnonzero(bad_ah)[0]])
+                        st = str(intrabar_status[bi]) if intrabar_status is not None else "missing_or_invalid"
+                        if st in UNSUPPORTED_INTRABAR_STATUSES:
+                            raise NotImplementedError(
+                                f"pricing_v2: SELL intrabar stop check at bar {bi} is unsupported "
+                                f"(intrabar_ask_status={st!r})."
+                            )
+                        raise ValueError(f"pricing_v2: missing/invalid ask_high at bar {bi} (status={st!r}).")
             low_hit = (~gap_hit) & (ask_high[j] >= sl_a)
             sl_hit = gap_hit | low_hit
             sl_fill = np.where(gap_hit, ask_open[j] + sslip_a, sl_a + sslip_a)
@@ -240,7 +396,26 @@ def _simulate_side_vectorized_baseline(
             tp_hit = bid_high[j_r] >= tp[rem_pos]
             tp_r = (tp[rem_pos] - entry[rem_pos]) / risk_dist[rem_pos]
         else:
-            tp_hit = ask_low[j_r] <= tp[rem_pos]
+            if validate_v2:
+                lo_arr = ask_low_lower[j_r] if ask_low_lower is not None else ask_low[j_r]
+                hi_arr = ask_low_upper[j_r] if ask_low_upper is not None else ask_low[j_r]
+                st_arr = (
+                    intrabar_status[j_r]
+                    if intrabar_status is not None
+                    else np.full(len(j_r), "missing_or_invalid", dtype=object)
+                )
+                tp_hit = evaluate_v2_sell_tp_bounds_vectorized(
+                    tp=tp[rem_pos],
+                    lower_bound=lo_arr,
+                    upper_bound=hi_arr,
+                    intrabar_status=st_arr,
+                    bar_indices=j_r,
+                    signal_indices=valid_indices[rem_pos],
+                    bar_times=bar_times,
+                    path=v2_path,
+                )
+            else:
+                tp_hit = ask_low[j_r] <= tp[rem_pos]
             tp_r = (entry[rem_pos] - tp[rem_pos]) / risk_dist[rem_pos]
 
         if np.any(tp_hit):
@@ -268,6 +443,13 @@ def _simulate_side_vectorized_baseline(
                     ff_px = bid_close[jf] - mkt_slip[f_pos]
                     ff_r = (ff_px - entry[f_pos]) / risk_dist[f_pos]
                 else:
+                    if validate_v2:
+                        bad_ac = ~np.isfinite(ask_close[jf])
+                        if require_observed_quotes and close_provenance is not None:
+                            bad_ac = bad_ac | (close_provenance[jf] != "observed")
+                        if np.any(bad_ac):
+                            bi = int(jf[np.flatnonzero(bad_ac)[0]])
+                            raise ValueError(f"pricing_v2: invalid or unverified SELL FLAT_BEFORE_BREAK ask_close at bar {bi}.")
                     ff_px = ask_close[jf] + mkt_slip[f_pos]
                     ff_r = (entry[f_pos] - ff_px) / risk_dist[f_pos]
                 net_r[f_pos] = ff_r
@@ -284,6 +466,13 @@ def _simulate_side_vectorized_baseline(
                 tx_px = bid_close[j_r2] - mkt_slip[rem2_pos]
                 tx_r = (tx_px - entry[rem2_pos]) / risk_dist[rem2_pos]
             else:
+                if validate_v2:
+                    bad_ac = ~np.isfinite(ask_close[j_r2])
+                    if require_observed_quotes and close_provenance is not None:
+                        bad_ac = bad_ac | (close_provenance[j_r2] != "observed")
+                    if np.any(bad_ac):
+                        bi = int(j_r2[np.flatnonzero(bad_ac)[0]])
+                        raise ValueError(f"pricing_v2: invalid or unverified SELL TIME_EXIT ask_close at bar {bi}.")
                 tx_px = ask_close[j_r2] + mkt_slip[rem2_pos]
                 tx_r = (entry[rem2_pos] - tx_px) / risk_dist[rem2_pos]
             net_r[rem2_pos] = tx_r
@@ -303,6 +492,8 @@ def build_simulator_labels(
     cost_config: CostConfig = DEFAULT_COST_CONFIG,
     meta_candidates: np.ndarray | None = None,
     use_vectorized: bool = True,
+    pricing_version: PricingVersion = "v1",
+    require_observed_quotes: bool | None = None,
 ) -> SimulatorLabelDataset:
     """Compute unified exit-simulator labels & net-R targets using 1.0x costs ONLY.
 
@@ -310,6 +501,8 @@ def build_simulator_labels(
       labels or training inputs (Item 2e).
     - Excludes calendar-masked bars via `valid_mask = False` (sample weight 0, Item 2f).
     - Simulates BUY and SELL independently at next bar's open +/- spread & slippage (Items 2a, 2b).
+    - Default `pricing_version="v1"` preserves historical behavior; pass `pricing_version="v2"`
+      explicitly for offline causal pricing.
     """
     if abs(float(cost_config.cost_multiplier) - 1.0) > 1e-9:
         raise ValueError(
@@ -347,8 +540,16 @@ def build_simulator_labels(
             time_targets=time_targets,
         )
 
-    # Apply ONE shared 1.0x cost floor
-    priced = apply_cost_floor(candles_df, cost_config)
+    # Apply ONE shared 1.0x cost floor (explicit v1 default vs offline v2)
+    is_v2 = pricing_version == "v2"
+    req_obs = resolve_v2_require_observed(pricing_version, require_observed_quotes)
+    priced = apply_cost_floor(
+        candles_df,
+        cost_config,
+        pricing_version=pricing_version,
+        bar_minutes=1 if is_v2 else None,
+        require_observed_quotes=req_obs,
+    )
     bid_open = priced["open"].to_numpy(dtype=np.float64)
     bid_high = priced["high"].to_numpy(dtype=np.float64)
     bid_low = priced["low"].to_numpy(dtype=np.float64)
@@ -357,6 +558,15 @@ def build_simulator_labels(
     ask_high = priced["ask_high"].to_numpy(dtype=np.float64)
     ask_low = priced["ask_low"].to_numpy(dtype=np.float64)
     ask_close = priced["ask_close"].to_numpy(dtype=np.float64)
+    ask_low_lower = priced["ask_low_lower"].to_numpy(dtype=np.float64) if is_v2 else None
+    ask_low_upper = priced["ask_low_upper"].to_numpy(dtype=np.float64) if is_v2 else None
+    intrabar_status = priced["intrabar_ask_status"].to_numpy(dtype=object) if is_v2 else None
+    open_prov = priced["open_quote_provenance"].to_numpy(dtype=object) if is_v2 else None
+    close_prov = priced["close_quote_provenance"].to_numpy(dtype=object) if is_v2 else None
+    bar_times = pd.to_datetime(priced["time"], utc=True) if (is_v2 and "time" in priced.columns) else None
+    bar_close_times = pd.to_datetime(priced["close_time"], utc=True) if (is_v2 and "close_time" in priced.columns) else None
+    open_quote_times = pd.to_datetime(priced["open_quote_time"], utc=True) if (is_v2 and "open_quote_time" in priced.columns) else None
+    close_quote_times = pd.to_datetime(priced["close_quote_time"], utc=True) if (is_v2 and "close_quote_time" in priced.columns) else None
 
     atr = (
         features_df["m5_atr_14"].to_numpy(dtype=np.float64)
@@ -421,6 +631,17 @@ def build_simulator_labels(
             force_flat_arr=force_flat_arr,
             ecfg=ecfg,
             ccfg=cost_config,
+            validate_v2=is_v2,
+            ask_low_lower=ask_low_lower,
+            ask_low_upper=ask_low_upper,
+            intrabar_status=intrabar_status,
+            open_provenance=open_prov,
+            close_provenance=close_prov,
+            require_observed_quotes=req_obs,
+            bar_times=bar_times,
+            bar_close_times=bar_close_times,
+            open_quote_times=open_quote_times,
+            v2_path="m1_vectorized_labels",
         )
         s_r, s_ex, s_tag = _simulate_side_vectorized_baseline(
             side="SELL",
@@ -437,6 +658,17 @@ def build_simulator_labels(
             force_flat_arr=force_flat_arr,
             ecfg=ecfg,
             ccfg=cost_config,
+            validate_v2=is_v2,
+            ask_low_lower=ask_low_lower,
+            ask_low_upper=ask_low_upper,
+            intrabar_status=intrabar_status,
+            open_provenance=open_prov,
+            close_provenance=close_prov,
+            require_observed_quotes=req_obs,
+            bar_times=bar_times,
+            bar_close_times=bar_close_times,
+            open_quote_times=open_quote_times,
+            v2_path="m1_vectorized_labels",
         )
         buy_net_r[valid_indices] = b_r
         buy_exit_bars[valid_indices] = b_ex
@@ -464,6 +696,18 @@ def build_simulator_labels(
                 force_flat_arr=force_flat_arr,
                 ecfg=ecfg,
                 ccfg=cost_config,
+                validate_v2=is_v2,
+                ask_low_lower=ask_low_lower,
+                ask_low_upper=ask_low_upper,
+                intrabar_status=intrabar_status,
+                open_provenance=open_prov,
+                close_provenance=close_prov,
+                require_observed_quotes=req_obs,
+                bar_times=bar_times,
+                bar_close_times=bar_close_times,
+                open_quote_times=open_quote_times,
+                close_quote_times=close_quote_times,
+                v2_path="m1_scalar_labels",
             )
             sr, sex, stag = _simulate_single_trade_exact(
                 signal_idx=ii,
@@ -482,6 +726,18 @@ def build_simulator_labels(
                 force_flat_arr=force_flat_arr,
                 ecfg=ecfg,
                 ccfg=cost_config,
+                validate_v2=is_v2,
+                ask_low_lower=ask_low_lower,
+                ask_low_upper=ask_low_upper,
+                intrabar_status=intrabar_status,
+                open_provenance=open_prov,
+                close_provenance=close_prov,
+                require_observed_quotes=req_obs,
+                bar_times=bar_times,
+                bar_close_times=bar_close_times,
+                open_quote_times=open_quote_times,
+                close_quote_times=close_quote_times,
+                v2_path="m1_scalar_labels",
             )
             buy_net_r[ii] = br
             buy_exit_bars[ii] = bex
