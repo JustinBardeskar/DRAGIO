@@ -84,11 +84,7 @@ def build_exness_router(ctx: AppContext) -> APIRouter:
                     {
                         "instrument": sym,
                         "bid": latest_candle.close,
-                        "ask": (
-                            latest_candle.ask_close
-                            if latest_candle.ask_close is not None
-                            else latest_candle.close
-                        ),
+                        "ask": latest_candle.ask_close,
                         "spread": latest_candle.close_spread,
                         "time": latest_candle.open_time.isoformat(),
                     }
@@ -125,6 +121,13 @@ def build_exness_router(ctx: AppContext) -> APIRouter:
         adapter = ctx.get_exness_adapter()
         sym = body.instrument.strip().upper()
         try:
+            # Explicitly verify literal demo boolean + matching configured account_id on every manual entry
+            await adapter.verify_demo_account(force_refresh=True)
+            if ctx.store.is_kill_switch_active():
+                raise HTTPException(
+                    status_code=409,
+                    detail="Kill switch was activated before order submission — order blocked.",
+                )
             result = await adapter.open_demo_position(
                 instrument=sym,
                 side=body.side,
@@ -165,6 +168,7 @@ def build_exness_router(ctx: AppContext) -> APIRouter:
         adapter = ctx.get_exness_adapter()
         req = body or DemoCloseRequest()
         try:
+            await adapter.verify_demo_account(force_refresh=True)
             result = await adapter.close_demo_position(
                 position_id,
                 volume=req.volume,

@@ -16,6 +16,8 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
+import math
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode
@@ -45,6 +47,264 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+@dataclass(frozen=True)
+class ValidatedBrokerSnapshot:
+    """Result of strictly validating a broker trading snapshot."""
+
+    valid_for_entry: bool
+    positions_list_valid: bool
+    balance_equity_valid: bool
+    reason: str
+    balance: float | None = None
+    equity: float | None = None
+    open_positions: list[Position] = field(default_factory=list)
+    raw_positions: list[dict[str, Any]] = field(default_factory=list)
+    fetched_at: datetime | None = None
+
+
+def _parse_strict_positive_float(raw: Any) -> float | None:
+    if raw is None or isinstance(raw, bool):
+        return None
+    try:
+        val = float(raw)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(val) or val <= 0.0:
+        return None
+    return val
+
+
+def _parse_iso_utc_timestamp(raw: Any) -> datetime | None:
+    if isinstance(raw, datetime):
+        if raw.tzinfo is None:
+            return None
+        return raw.astimezone(timezone.utc)
+    if isinstance(raw, str) and raw.strip():
+        try:
+            dt = datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        if dt.tzinfo is None:
+            return None
+        return dt.astimezone(timezone.utc)
+    return None
+
+
+def validate_broker_snapshot(
+    snap: dict[str, Any] | None,
+    *,
+    fetched_at: datetime | None,
+    fallback_sym: str,
+    now: datetime | None = None,
+    max_age_seconds: float = 30.0,
+    max_future_seconds: float = 5.0,
+    snap_error: str | None = None,
+) -> ValidatedBrokerSnapshot:
+    """Validate a broker trading snapshot for both entry approval and reconciliation.
+
+    - Never substitutes `paper_initial_balance` or defaults missing equity to balance.
+    - Explicitly distinguishes an empty `positions: []` list from missing or malformed data.
+    - Rejects unavailable, stale, or implausibly future-dated snapshots.
+    """
+    check_now = (now or utc_now()).astimezone(timezone.utc)
+
+    if snap_error:
+        return ValidatedBrokerSnapshot(
+            valid_for_entry=False,
+            positions_list_valid=False,
+            balance_equity_valid=False,
+            reason=f"Broker snapshot fetch failed: {snap_error}",
+            fetched_at=fetched_at,
+        )
+
+    if snap is None:
+        return ValidatedBrokerSnapshot(
+            valid_for_entry=False,
+            positions_list_valid=False,
+            balance_equity_valid=False,
+            reason="Broker snapshot unavailable — new orders blocked.",
+            fetched_at=fetched_at,
+        )
+
+    if not isinstance(snap, dict):
+        return ValidatedBrokerSnapshot(
+            valid_for_entry=False,
+            positions_list_valid=False,
+            balance_equity_valid=False,
+            reason=f"Malformed broker snapshot ({type(snap).__name__}) — new orders blocked.",
+            fetched_at=fetched_at,
+        )
+
+    # Freshness check on fetch timestamp (when provided) and optional broker-embedded timestamp
+    if fetched_at is not None:
+        if fetched_at.tzinfo is None:
+            return ValidatedBrokerSnapshot(
+                valid_for_entry=False,
+                positions_list_valid=False,
+                balance_equity_valid=False,
+                reason="Broker snapshot fetch timestamp missing timezone.",
+                fetched_at=fetched_at,
+            )
+        age_sec = (check_now - fetched_at.astimezone(timezone.utc)).total_seconds()
+        if age_sec < -float(max_future_seconds):
+            return ValidatedBrokerSnapshot(
+                valid_for_entry=False,
+                positions_list_valid=False,
+                balance_equity_valid=False,
+                reason=f"Broker snapshot timestamp is implausibly future-dated ({-age_sec:.2f}s ahead).",
+                fetched_at=fetched_at,
+            )
+        if age_sec > float(max_age_seconds):
+            return ValidatedBrokerSnapshot(
+                valid_for_entry=False,
+                positions_list_valid=False,
+                balance_equity_valid=False,
+                reason=f"Stale broker snapshot: age {age_sec:.2f}s > max {float(max_age_seconds):.2f}s.",
+                fetched_at=fetched_at,
+            )
+
+    acct_raw = snap.get("account_state")
+    ts_container = acct_raw if isinstance(acct_raw, dict) else snap
+    for ts_key in ("timestamp", "updated_at", "server_time"):
+        raw_ts = snap.get(ts_key) if ts_key in snap else (ts_container.get(ts_key) if isinstance(ts_container, dict) else None)
+        if raw_ts is not None:
+            parsed_ts = _parse_iso_utc_timestamp(raw_ts)
+            if parsed_ts is None:
+                return ValidatedBrokerSnapshot(
+                    valid_for_entry=False,
+                    positions_list_valid=False,
+                    balance_equity_valid=False,
+                    reason=f"Malformed broker snapshot timestamp ({ts_key}={raw_ts!r}).",
+                    fetched_at=fetched_at,
+                )
+            b_age = (check_now - parsed_ts).total_seconds()
+            if b_age < -float(max_future_seconds):
+                return ValidatedBrokerSnapshot(
+                    valid_for_entry=False,
+                    positions_list_valid=False,
+                    balance_equity_valid=False,
+                    reason=f"Future-dated broker snapshot ({ts_key} is {-b_age:.2f}s ahead).",
+                    fetched_at=fetched_at,
+                )
+            if b_age > float(max_age_seconds):
+                return ValidatedBrokerSnapshot(
+                    valid_for_entry=False,
+                    positions_list_valid=False,
+                    balance_equity_valid=False,
+                    reason=f"Stale broker snapshot ({ts_key} age {b_age:.2f}s > max {float(max_age_seconds):.2f}s).",
+                    fetched_at=fetched_at,
+                )
+
+    # Strict explicit positions list check (distinguish explicit [] from missing/null/malformed)
+    if "positions" not in snap:
+        return ValidatedBrokerSnapshot(
+            valid_for_entry=False,
+            positions_list_valid=False,
+            balance_equity_valid=False,
+            reason="Broker snapshot missing 'positions' field — refusing to assume zero open positions.",
+            fetched_at=fetched_at,
+        )
+    raw_positions_val = snap["positions"]
+    if not isinstance(raw_positions_val, list):
+        return ValidatedBrokerSnapshot(
+            valid_for_entry=False,
+            positions_list_valid=False,
+            balance_equity_valid=False,
+            reason=f"Broker snapshot has malformed 'positions' field ({type(raw_positions_val).__name__}).",
+            fetched_at=fetched_at,
+        )
+    if any(not isinstance(item, dict) for item in raw_positions_val):
+        return ValidatedBrokerSnapshot(
+            valid_for_entry=False,
+            positions_list_valid=False,
+            balance_equity_valid=False,
+            reason="Broker snapshot contains non-object item in 'positions' list.",
+            fetched_at=fetched_at,
+        )
+    raw_positions_dicts: list[dict[str, Any]] = list(raw_positions_val)
+
+    # Strict balance & equity validation (never fall back to paper_initial_balance or balance->equity)
+    acct_obj = acct_raw if isinstance(acct_raw, dict) else snap
+    bal = _parse_strict_positive_float(acct_obj.get("balance")) if isinstance(acct_obj, dict) else None
+    eq = _parse_strict_positive_float(acct_obj.get("equity")) if isinstance(acct_obj, dict) else None
+    bal_eq_ok = (bal is not None) and (eq is not None)
+    if not bal_eq_ok:
+        missing_parts = []
+        if bal is None:
+            missing_parts.append("balance")
+        if eq is None:
+            missing_parts.append("equity")
+        return ValidatedBrokerSnapshot(
+            valid_for_entry=False,
+            positions_list_valid=True,
+            balance_equity_valid=False,
+            reason=f"Broker snapshot lacks valid positive {' and '.join(missing_parts)} — new orders blocked.",
+            balance=bal,
+            equity=eq,
+            raw_positions=raw_positions_dicts,
+            fetched_at=fetched_at,
+        )
+
+    # Parse every position strictly for order-entry exposure checks
+    parsed_positions: list[Position] = []
+    malformed_pos_reason: str | None = None
+    for idx, p in enumerate(raw_positions_dicts):
+        direction = DragonflyLiveLoop._parse_position_direction(p)
+        if direction is None:
+            pid = p.get("position_id") or p.get("id") or f"idx-{idx}"
+            malformed_pos_reason = f"Broker snapshot contains position #{pid} with missing/invalid direction."
+            break
+        vol = _parse_strict_positive_float(p.get("volume"))
+        if vol is None:
+            pid = p.get("position_id") or p.get("id") or f"idx-{idx}"
+            malformed_pos_reason = f"Broker snapshot contains position #{pid} with missing/invalid volume."
+            break
+        entry_px = _parse_strict_positive_float(p.get("open_price") if p.get("open_price") is not None else p.get("price"))
+        if entry_px is None:
+            entry_px = 1.0
+        try:
+            sl_px = float(p.get("stop_loss_price") or 0.0)
+            if not math.isfinite(sl_px):
+                sl_px = 0.0
+        except (TypeError, ValueError):
+            sl_px = 0.0
+        parsed_positions.append(
+            Position(
+                id=str(p.get("position_id") or p.get("id") or f"exn-{idx}"),
+                signal_id=f"exn-open-{p.get('position_id') or idx}",
+                instrument=str(p.get("instrument") or fallback_sym).upper(),
+                direction=direction,
+                lots=vol,
+                entry_price=entry_px,
+                stop_loss=sl_px,
+            )
+        )
+
+    if malformed_pos_reason is not None:
+        return ValidatedBrokerSnapshot(
+            valid_for_entry=False,
+            positions_list_valid=True,
+            balance_equity_valid=True,
+            reason=malformed_pos_reason,
+            balance=bal,
+            equity=eq,
+            raw_positions=raw_positions_dicts,
+            fetched_at=fetched_at,
+        )
+
+    return ValidatedBrokerSnapshot(
+        valid_for_entry=True,
+        positions_list_valid=True,
+        balance_equity_valid=True,
+        reason="ok",
+        balance=bal,
+        equity=eq,
+        open_positions=parsed_positions,
+        raw_positions=raw_positions_dicts,
+        fetched_at=fetched_at,
+    )
+
+
 class DragonflyLiveLoop:
     """Async 24/7 live M1 prediction & optional Demo auto-trade runner inside FastAPI."""
 
@@ -64,6 +324,10 @@ class DragonflyLiveLoop:
         self.last_auto_trade: dict[str, Any] | None = None
         self.skipped_invalid_positions: dict[str, dict[str, Any]] = {}
         self.exit_config: ExitConfig = BASELINE_EXIT_CONFIG
+        self.max_snapshot_age_seconds: float = 30.0
+        self.max_quote_age_seconds: float = 15.0
+        self.max_quote_future_seconds: float = 5.0
+        self.protective_management_enabled: bool = True
 
     @staticmethod
     async def _fetch_recent_m1_candles(
@@ -256,6 +520,102 @@ class DragonflyLiveLoop:
             )
         return parsed
 
+    async def _fetch_verified_live_quote(
+        self,
+        adapter: Any,
+        sym: str,
+        *,
+        now: datetime | None = None,
+    ) -> tuple[Tick | None, str | None]:
+        """Acquire and strictly validate a current broker bid/ask quote with its original event timestamp.
+
+        Never falls back to closed candles, never replaces a missing ask with bid, and never stamps
+        old prices with `utc_now()`.
+        """
+        if not hasattr(adapter, "get_current_quote"):
+            return None, "No verified live broker quote source available on adapter — order blocked."
+        try:
+            raw_quote = await adapter.get_current_quote(sym)
+        except Exception as exc:
+            return None, f"Failed to fetch live broker quote: {exc}"
+
+        if raw_quote is None:
+            return None, f"No verified live broker bid/ask quote available for {sym} — order blocked."
+
+        check_now = (now or utc_now()).astimezone(timezone.utc)
+        if isinstance(raw_quote, dict):
+            if "bid" not in raw_quote or raw_quote["bid"] is None:
+                return None, "Missing bid in broker quote — order blocked."
+            if "ask" not in raw_quote or raw_quote["ask"] is None:
+                return None, "Missing ask in broker quote — refusing to substitute bid."
+            if "timestamp" not in raw_quote or raw_quote["timestamp"] is None:
+                return None, "Missing original event timestamp in broker quote — refusing to stamp utc_now()."
+            parsed_ts = _parse_iso_utc_timestamp(raw_quote["timestamp"])
+            if parsed_ts is None:
+                return None, f"Invalid broker quote timestamp ({raw_quote['timestamp']!r})."
+            try:
+                bid_val = raw_quote["bid"]
+                ask_val = raw_quote["ask"]
+                if isinstance(bid_val, bool) or isinstance(ask_val, bool):
+                    return None, f"Non-numeric boolean quote price (bid={bid_val!r}, ask={ask_val!r})."
+                tick = Tick(
+                    instrument=str(raw_quote.get("instrument") or ""),
+                    bid=float(bid_val),
+                    ask=float(ask_val),
+                    timestamp=parsed_ts,
+                )
+            except (TypeError, ValueError) as exc:
+                return None, f"Malformed broker quote payload: {exc}"
+        elif isinstance(raw_quote, Tick):
+            tick = raw_quote
+        else:
+            return None, f"Unsupported broker quote type ({type(raw_quote).__name__})."
+
+        ok, reason = RiskManager.validate_quote(
+            tick,
+            expected_instrument=sym,
+            now=check_now,
+            max_age_seconds=self.max_quote_age_seconds,
+            max_future_seconds=self.max_quote_future_seconds,
+        )
+        if not ok:
+            return None, reason
+        return tick, None
+
+    def _log_blocked_auto_trade(
+        self,
+        *,
+        sym: str,
+        signal_id: str | None,
+        direction: str | None,
+        reason: str,
+        status: str = "BLOCKED",
+        enabled: bool = True,
+        extra: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        result: dict[str, Any] = {
+            "enabled": enabled,
+            "status": status,
+            "reason": reason,
+        }
+        if signal_id is not None:
+            result["signal_id"] = signal_id
+        if direction is not None:
+            result["direction"] = direction
+        if extra:
+            result.update(extra)
+        self.ctx.store.log_decision(
+            DecisionRecord(
+                stage="auto_trade",
+                signal_id=signal_id,
+                instrument=sym,
+                outcome=f"AUTO_TRADE_{status}",
+                reason=reason,
+                metadata=result,
+            )
+        )
+        return result
+
     async def _maybe_execute_demo_auto_trade(
         self,
         *,
@@ -266,26 +626,76 @@ class DragonflyLiveLoop:
         report,
         advice,
         snap: dict[str, Any] | None,
-        acct_balance: float,
+        acct_balance: float | None = None,
         h1_candles: list[dict[str, Any]] | None = None,
+        snap_fetched_at: datetime | None = None,
+        snap_error: str | None = None,
     ) -> dict[str, Any]:
-        """Execute an approved Dragonfly strike on Exness DEMO only when Auto-Trade is YES."""
-        if not self.ctx.store.is_auto_trade_enabled():
-            return {"enabled": False, "status": "DISABLED", "reason": "Auto-Trade toggle is set to NO."}
+        """Execute an approved Dragonfly strike on Exness DEMO only when Auto-Trade is YES.
+
+        Safety invariants:
+          - Closed candles are for signal generation only; never builds order quotes from candles.
+          - Never substitutes `paper_initial_balance` for missing/invalid broker snapshot balances.
+          - Requires a verified live broker bid/ask quote and valid fresh broker snapshot.
+          - Immediately before submission, rechecks Auto-Trade, kill switch, verified demo account
+            identity, fresh snapshot, fresh quote, risk approval, and atomic duplicate prevention.
+        """
+        _ = (closed_candles, acct_balance)  # closed candles are signals-only; balance must come from validated snapshot
 
         if self.ctx.store.is_kill_switch_active():
-            return {"enabled": False, "status": "BLOCKED", "reason": "Kill Switch is active."}
+            return self._log_blocked_auto_trade(
+                sym=sym,
+                signal_id=getattr(report.signal, "signal_id", None),
+                direction=getattr(report.signal.direction, "value", None),
+                reason="Kill Switch is active — new orders are blocked.",
+                status="BLOCKED",
+                enabled=False,
+            )
+
+        if not self.ctx.store.is_auto_trade_enabled():
+            return {"enabled": False, "status": "DISABLED", "reason": "Auto-Trade toggle is set to NO."}
 
         sig = report.signal
         if sig.direction == SignalDirection.NO_TRADE:
             return {"enabled": True, "status": "STANDBY", "reason": "No strike signal (PERCH)."}
 
-        last_bar = closed_candles[-1]
-        bid_px = float(last_bar.close)
-        ask_px = float(last_bar.ask_close if last_bar.ask_close is not None else last_bar.close)
-        if ask_px < bid_px:
-            ask_px = bid_px
-        live_tick = Tick(instrument=sym, bid=bid_px, ask=ask_px, timestamp=utc_now())
+        if self.ctx.store.has_processed_signal(sig.signal_id):
+            return self._log_blocked_auto_trade(
+                sym=sym,
+                signal_id=sig.signal_id,
+                direction=sig.direction.value,
+                reason=f"Duplicate signal blocked: '{sig.signal_id}' already processed.",
+                status="SKIPPED",
+            )
+
+        # 1. Validate broker snapshot (balance, equity, explicit positions list, freshness)
+        initial_snap = validate_broker_snapshot(
+            snap,
+            fetched_at=snap_fetched_at,
+            fallback_sym=sym,
+            max_age_seconds=self.max_snapshot_age_seconds,
+            max_future_seconds=self.max_quote_future_seconds,
+            snap_error=snap_error,
+        )
+        if not initial_snap.valid_for_entry or initial_snap.balance is None:
+            return self._log_blocked_auto_trade(
+                sym=sym,
+                signal_id=sig.signal_id,
+                direction=sig.direction.value,
+                reason=initial_snap.reason,
+                status="BLOCKED",
+            )
+
+        # 2. Acquire & validate a current broker bid/ask quote with its original event timestamp
+        live_tick, quote_err = await self._fetch_verified_live_quote(adapter, sym)
+        if live_tick is None:
+            return self._log_blocked_auto_trade(
+                sym=sym,
+                signal_id=sig.signal_id,
+                direction=sig.direction.value,
+                reason=quote_err or "No verified live broker quote available — order blocked.",
+                status="BLOCKED",
+            )
 
         # Symbol-aware spread guard: Gold uses exact .env points; BTC uses ATR-proportional ceiling
         spread_cap = (
@@ -293,9 +703,6 @@ class DragonflyLiveLoop:
             if "XAU" in sym
             else max(self.ctx.settings.max_spread_points, round(float(report.atr_14) * 0.65, 2))
         )
-        # Unified Adaptive Sniper Risk Scaling:
-        # - LEARNING_PROBE: strictly capped micro-probe (<= 0.50% risk) to test promising setups safely
-        # - SNIPER_STRIKE: scales automatically by Live Pattern Mastery (0.25% -> 0.50% -> 1.00% -> 1.50% -> 2.00%)
         trading_mode = "ADAPTIVE_SNIPER"
         entry_tier = str(getattr(report, "entry_tier", "SNIPER_STRIKE") or "SNIPER_STRIKE")
         mastery_info = getattr(report, "pattern_mastery", None) or {}
@@ -303,13 +710,13 @@ class DragonflyLiveLoop:
         if mastery_info and mastery_info.get("risk_pct") is not None:
             m_risk = float(mastery_info["risk_pct"])
             if m_risk <= 0.0:
-                return {
-                    "enabled": True,
-                    "status": "SKIPPED",
-                    "signal_id": sig.signal_id,
-                    "direction": sig.direction.value,
-                    "reason": mastery_info.get("reason", "Pattern auto-muted by Mastery Engine."),
-                }
+                return self._log_blocked_auto_trade(
+                    sym=sym,
+                    signal_id=sig.signal_id,
+                    direction=sig.direction.value,
+                    reason=mastery_info.get("reason", "Pattern auto-muted by Mastery Engine."),
+                    status="SKIPPED",
+                )
             adv_risk = float(getattr(advice, "recommended_risk_pct", None) or self.ctx.settings.risk_per_trade_pct)
             if entry_tier == "LEARNING_PROBE":
                 blended_risk = min(0.50, m_risk, adv_risk)
@@ -328,14 +735,15 @@ class DragonflyLiveLoop:
             max_daily_loss_pct=self.ctx.settings.max_daily_loss_pct,
             max_open_trades=self.ctx.settings.max_open_trades,
             max_spread_points=spread_cap,
+            max_quote_age_seconds=self.max_quote_age_seconds,
+            max_quote_future_seconds=self.max_quote_future_seconds,
         )
 
-        open_positions = self._parse_open_positions(snap, sym)
         evaluation = rm.evaluate_signal(
             sig,
-            balance=acct_balance,
+            balance=initial_snap.balance,
             daily_realized_pnl=self.ctx.store.get_daily_realized_pnl(),
-            open_positions=open_positions,
+            open_positions=initial_snap.open_positions,
             current_tick=live_tick,
             spec=spec,
             kill_switch_active=self.ctx.store.is_kill_switch_active(),
@@ -344,35 +752,176 @@ class DragonflyLiveLoop:
         )
 
         if not evaluation.approved:
-            result = {
-                "enabled": True,
-                "status": "SKIPPED",
-                "signal_id": sig.signal_id,
-                "direction": sig.direction.value,
-                "reason": evaluation.reason,
-                "effective_risk_pct": evaluation.effective_risk_pct,
-                "advice_status": evaluation.advice_status,
-            }
-            self.ctx.store.log_decision(
-                DecisionRecord(
-                    stage="auto_trade",
-                    signal_id=sig.signal_id,
-                    instrument=sym,
-                    outcome="AUTO_TRADE_SKIPPED",
-                    reason=evaluation.reason,
-                    metadata=result,
-                )
+            return self._log_blocked_auto_trade(
+                sym=sym,
+                signal_id=sig.signal_id,
+                direction=sig.direction.value,
+                reason=evaluation.reason,
+                status="BLOCKED",
+                extra={
+                    "effective_risk_pct": evaluation.effective_risk_pct,
+                    "advice_status": evaluation.advice_status,
+                },
             )
-            return result
 
-        # Mark processed BEFORE network order call to prevent any duplicate order
+        # ======================================================================
+        # IMMEDIATE PRE-SUBMISSION RECHECK GATE (earlier approval NEVER overrides a later stop!)
+        # ======================================================================
+        if self.ctx.store.is_kill_switch_active():
+            return self._log_blocked_auto_trade(
+                sym=sym,
+                signal_id=sig.signal_id,
+                direction=sig.direction.value,
+                reason="Kill Switch activated before order submission — order blocked.",
+                status="BLOCKED",
+                enabled=False,
+            )
+        if not self.ctx.store.is_auto_trade_enabled():
+            return self._log_blocked_auto_trade(
+                sym=sym,
+                signal_id=sig.signal_id,
+                direction=sig.direction.value,
+                reason="Auto-Trade was disabled before order submission.",
+                status="BLOCKED",
+                enabled=False,
+            )
+
+        # Re-verify literal demo boolean + matching configured account_id directly with broker
+        if not hasattr(adapter, "verify_demo_account"):
+            return self._log_blocked_auto_trade(
+                sym=sym,
+                signal_id=sig.signal_id,
+                direction=sig.direction.value,
+                reason="Broker adapter lacks verify_demo_account() — refusing unverified order submission.",
+                status="BLOCKED",
+            )
+        try:
+            await adapter.verify_demo_account(force_refresh=True)
+        except Exception as exc:
+            return self._log_blocked_auto_trade(
+                sym=sym,
+                signal_id=sig.signal_id,
+                direction=sig.direction.value,
+                reason=f"Pre-submission demo account verification failed: {exc}",
+                status="BLOCKED",
+            )
+
+        # Re-check Kill Switch & Auto-Trade after async account check (Kill Switch takes precedence)
+        if self.ctx.store.is_kill_switch_active():
+            return self._log_blocked_auto_trade(
+                sym=sym,
+                signal_id=sig.signal_id,
+                direction=sig.direction.value,
+                reason="Kill Switch activated before order submission — order blocked.",
+                status="BLOCKED",
+                enabled=False,
+            )
+        if not self.ctx.store.is_auto_trade_enabled():
+            return self._log_blocked_auto_trade(
+                sym=sym,
+                signal_id=sig.signal_id,
+                direction=sig.direction.value,
+                reason="Auto-Trade was disabled before order submission.",
+                status="BLOCKED",
+                enabled=False,
+            )
+
+        # Re-fetch & re-validate fresh broker snapshot right before submission
+        try:
+            fresh_snap_raw = await adapter.get_trading_snapshot()
+            fresh_snap_ts = utc_now()
+            fresh_snap_err = None
+        except Exception as exc:
+            fresh_snap_raw = None
+            fresh_snap_ts = None
+            fresh_snap_err = str(exc)
+
+        fresh_snap = validate_broker_snapshot(
+            fresh_snap_raw,
+            fetched_at=fresh_snap_ts,
+            fallback_sym=sym,
+            max_age_seconds=self.max_snapshot_age_seconds,
+            max_future_seconds=self.max_quote_future_seconds,
+            snap_error=fresh_snap_err,
+        )
+        if not fresh_snap.valid_for_entry or fresh_snap.balance is None:
+            return self._log_blocked_auto_trade(
+                sym=sym,
+                signal_id=sig.signal_id,
+                direction=sig.direction.value,
+                reason=f"Pre-submission snapshot check failed: {fresh_snap.reason}",
+                status="BLOCKED",
+            )
+
+        # Re-fetch & re-validate fresh broker quote right before submission
+        fresh_tick, fresh_q_err = await self._fetch_verified_live_quote(adapter, sym)
+        if fresh_tick is None:
+            return self._log_blocked_auto_trade(
+                sym=sym,
+                signal_id=sig.signal_id,
+                direction=sig.direction.value,
+                reason=f"Pre-submission quote check failed: {fresh_q_err}",
+                status="BLOCKED",
+            )
+
+        # Re-evaluate deterministic risk (recalculating spread, stop distance, and lot size from fresh quote!)
+        fresh_eval = rm.evaluate_signal(
+            sig,
+            balance=fresh_snap.balance,
+            daily_realized_pnl=self.ctx.store.get_daily_realized_pnl(),
+            open_positions=fresh_snap.open_positions,
+            current_tick=fresh_tick,
+            spec=spec,
+            kill_switch_active=self.ctx.store.is_kill_switch_active(),
+            latest_advice=eff_advice,
+            signal_already_processed=self.ctx.store.has_processed_signal(sig.signal_id),
+        )
+        if not fresh_eval.approved:
+            return self._log_blocked_auto_trade(
+                sym=sym,
+                signal_id=sig.signal_id,
+                direction=sig.direction.value,
+                reason=f"Pre-submission risk recheck failed: {fresh_eval.reason}",
+                status="BLOCKED",
+                extra={
+                    "effective_risk_pct": fresh_eval.effective_risk_pct,
+                    "advice_status": fresh_eval.advice_status,
+                },
+            )
+
+        # Final synchronous stop-flag check right after last await (Kill Switch takes precedence)
+        if self.ctx.store.is_kill_switch_active():
+            return self._log_blocked_auto_trade(
+                sym=sym,
+                signal_id=sig.signal_id,
+                direction=sig.direction.value,
+                reason="Kill Switch activated before order submission — order blocked.",
+                status="BLOCKED",
+                enabled=False,
+            )
+        if not self.ctx.store.is_auto_trade_enabled():
+            return self._log_blocked_auto_trade(
+                sym=sym,
+                signal_id=sig.signal_id,
+                direction=sig.direction.value,
+                reason="Auto-Trade was disabled before order submission.",
+                status="BLOCKED",
+                enabled=False,
+            )
+
+        # Mark processed atomically right before network order call to prevent any duplicate order
         if not self.ctx.store.mark_signal_processed(sig.signal_id, sym):
-            return {
-                "enabled": True,
-                "status": "SKIPPED",
-                "signal_id": sig.signal_id,
-                "reason": f"Duplicate signal blocked: {sig.signal_id}",
-            }
+            return self._log_blocked_auto_trade(
+                sym=sym,
+                signal_id=sig.signal_id,
+                direction=sig.direction.value,
+                reason=f"Duplicate signal blocked: '{sig.signal_id}' already processed.",
+                status="SKIPPED",
+            )
+
+        evaluation = fresh_eval
+        live_tick = fresh_tick
+        snap_balance_at_open = fresh_snap.balance
 
         try:
             # Part 1: Optional Dynamic Initial TP (OFF in BASELINE_EXIT_CONFIG; uses fixed sig.take_profit)
@@ -431,6 +980,12 @@ class DragonflyLiveLoop:
                 "instrument": sym,
                 "direction": sig.direction.value,
                 "lots": float(evaluation.lot_size),
+                "entry_quote": {
+                    "bid": live_tick.bid,
+                    "ask": live_tick.ask,
+                    "spread": round(live_tick.ask - live_tick.bid, 6),
+                    "timestamp": live_tick.timestamp.isoformat(),
+                },
                 "risk_pct": evaluation.effective_risk_pct,
                 "risk_amount": evaluation.risk_amount,
                 "stop_loss": sig.stop_loss,
@@ -450,11 +1005,12 @@ class DragonflyLiveLoop:
             real_pos_id = ""
             try:
                 post_snap = await adapter.get_trading_snapshot()
-                for p in (post_snap.get("positions") or []):
-                    if isinstance(p, dict) and str(p.get("instrument", "")).upper() == sym:
-                        real_pos_id = str(p.get("position_id") or p.get("id") or "")
-                        if real_pos_id:
-                            break
+                if isinstance(post_snap, dict) and isinstance(post_snap.get("positions"), list):
+                    for p in post_snap["positions"]:
+                        if isinstance(p, dict) and str(p.get("instrument", "")).upper() == sym:
+                            real_pos_id = str(p.get("position_id") or p.get("id") or "")
+                            if real_pos_id:
+                                break
             except Exception:
                 real_pos_id = ""
             op = order_res.get("operation") or {}
@@ -476,7 +1032,7 @@ class DragonflyLiveLoop:
                     "opened_at": utc_now().isoformat(),
                     "max_bars": int(self.exit_config.max_bars),
                     "atr_14": float(report.atr_14),
-                    "balance_at_open": float(acct_balance) if isinstance(snap, dict) and snap.get("account_state") else 0.0,
+                    "balance_at_open": float(snap_balance_at_open),
                     "risk_amount": float(evaluation.risk_amount),
                     "partial_tp_taken": False,
                     "breakeven_armed": False,
@@ -535,18 +1091,37 @@ class DragonflyLiveLoop:
         sym: str,
         snap: dict[str, Any] | None,
         closed_candles,
+        snap_fetched_at: datetime | None = None,
     ) -> None:
-        """Automatically track open Exness Demo trades & run SL Autopsy the instant any trade hits Stop Loss."""
-        if snap is None:
+        """Automatically track open Exness Demo trades & run SL Autopsy the instant any trade hits Stop Loss.
+
+        Never treats an unavailable, stale, missing-positions, or malformed snapshot as proof
+        that a tracked position closed, and never falls back to `paper_initial_balance`.
+        """
+        validated = validate_broker_snapshot(
+            snap,
+            fetched_at=snap_fetched_at,
+            fallback_sym=sym,
+            max_age_seconds=self.max_snapshot_age_seconds,
+            max_future_seconds=self.max_quote_future_seconds,
+        )
+        if not validated.positions_list_valid:
+            logger.warning(
+                "Skipping demo position reconciliation for %s: %s",
+                sym,
+                validated.reason,
+            )
             return
 
         # 1. Auto-register any open Exness Demo position for this symbol (even manually opened trades!)
         live_positions = [
-            p for p in (snap.get("positions") or [])
-            if isinstance(p, dict) and str(p.get("instrument", "")).upper() == sym
+            p for p in validated.raw_positions
+            if str(p.get("instrument", "")).upper() == sym
         ]
         tracked_list = self.ctx.store.list_tracked_demo_trades(sym)
         tracked_by_id = {str(t["position_id"]): t for t in tracked_list}
+
+        live_bal = float(validated.balance) if validated.balance_equity_valid and validated.balance is not None else 0.0
 
         open_ids: set[str] = set()
         for p in live_positions:
@@ -562,7 +1137,6 @@ class DragonflyLiveLoop:
                     self._record_skipped_invalid_position(p, source="reconcile_open")
                     continue
                 parsed_side = parsed_dir.value
-                live_bal, _ = self.ctx.extract_balance_equity(snap, self.ctx.settings.paper_initial_balance)
                 self.ctx.store.save_tracked_demo_trade(
                     pid,
                     sym,
@@ -574,7 +1148,7 @@ class DragonflyLiveLoop:
                         "entry_price": float(p.get("open_price") or p.get("price") or closed_candles[-1].close),
                         "stop_loss": float(p.get("stop_loss_price") or 0.0),
                         "take_profit": float(p.get("take_profit_price") or 0.0),
-                        "balance_at_open": float(live_bal),
+                        "balance_at_open": live_bal,
                         "tsdn_features": dict(last_rep.tsdn_features) if (last_rep and last_rep.instrument == sym) else {},
                         "tsdn_latent": list(last_rep.tsdn_latent) if (last_rep and last_rep.instrument == sym) else [0.0] * 16,
                         "h1_bias": latest_adv.h1_bias if latest_adv else "neutral",
@@ -587,7 +1161,7 @@ class DragonflyLiveLoop:
         if not closed_items:
             return
 
-        live_bal_now, _ = self.ctx.extract_balance_equity(snap, self.ctx.settings.paper_initial_balance)
+        live_bal_now = live_bal
         recent_bars = closed_candles[-8:]
         post_dicts = [
             {"open": c.open, "high": c.high, "low": c.low, "close": c.close}
@@ -761,10 +1335,13 @@ class DragonflyLiveLoop:
             return None
 
         # Fetch 1-Hour (H1) higher-timeframe bars + live Demo capital & open positions
+        # NEVER fall back to paper_initial_balance for live/demo execution!
         h1_dicts: list[dict[str, Any]] = []
-        acct_balance = self.ctx.settings.paper_initial_balance
-        acct_equity = acct_balance
+        acct_balance: float | None = None
+        acct_equity: float | None = None
         snap: dict[str, Any] | None = None
+        snap_fetched_at: datetime | None = None
+        snap_error: str | None = None
         try:
             h1_candles = await adapter.get_candles(sym, self.ctx.settings.htf_timeframe, count=60)
             h1_dicts = [
@@ -783,12 +1360,28 @@ class DragonflyLiveLoop:
 
         try:
             snap = await adapter.get_trading_snapshot()
-            acct_balance, acct_equity = self.ctx.extract_balance_equity(snap, acct_balance)
+            snap_fetched_at = utc_now()
+            validated_snap = validate_broker_snapshot(
+                snap,
+                fetched_at=snap_fetched_at,
+                fallback_sym=sym,
+                max_age_seconds=self.max_snapshot_age_seconds,
+                max_future_seconds=self.max_quote_future_seconds,
+            )
+            if validated_snap.balance_equity_valid:
+                acct_balance = validated_snap.balance
+                acct_equity = validated_snap.equity
         except Exception as exc:
+            snap_error = str(exc)
             logger.debug("Demo snapshot fetch skipped: %s", exc)
 
-        # Reconcile any tracked Exness Demo positions that closed (auto-triggers SL Autopsy on SL_HIT)
-        await self._reconcile_closed_demo_trades(sym=sym, snap=snap, closed_candles=closed)
+        # Reconcile any tracked Exness Demo positions that closed (never closes on unavailable/malformed snapshot)
+        await self._reconcile_closed_demo_trades(
+            sym=sym,
+            snap=snap,
+            closed_candles=closed,
+            snap_fetched_at=snap_fetched_at,
+        )
 
         report = self.ctx.dragonfly.evaluate_detailed(closed, spec)
         bp = report.active_strategy_blueprint or {}
@@ -852,7 +1445,7 @@ class DragonflyLiveLoop:
             "step_trace": trace,
         }
 
-        # Optional Demo Auto-Trade execution (strictly gated by YES/NO toggle + Risk Spine)
+        # Optional Demo Auto-Trade execution (strictly gated by YES/NO toggle + Risk Spine + pre-submit recheck)
         payload["auto_trade"] = await self._maybe_execute_demo_auto_trade(
             adapter=adapter,
             sym=sym,
@@ -863,6 +1456,8 @@ class DragonflyLiveLoop:
             snap=snap,
             acct_balance=acct_balance,
             h1_candles=h1_dicts,
+            snap_fetched_at=snap_fetched_at,
+            snap_error=snap_error,
         )
 
         self.ctx.store.save_dragonfly_prediction(payload)
@@ -892,10 +1487,10 @@ class DragonflyLiveLoop:
     async def _manage_open_demo_profits(self, sym: str) -> None:
         """Part 2 Live Profit Manager: runs every 15s on open Exness Demo trades.
 
-        - At +1.0R (1:1): closes 50% partial volume on Exness & arms Breakeven floor.
-        - At >= +1.35R: trails stop dynamically at 1.0x ATR and banks runner on momentum flip.
+        Kept separate from new-entry blocking (Auto-Trade OFF / Kill Switch ON block new entries
+        without disabling risk-reducing protective management of already-open tracked positions).
         """
-        if not self.ctx.settings.exness_configured or not self.ctx.store.is_auto_trade_enabled():
+        if not self.ctx.settings.exness_configured or not self.protective_management_enabled:
             return
         tracked = self.ctx.store.list_tracked_demo_trades(sym)
         if not tracked:
@@ -904,20 +1499,30 @@ class DragonflyLiveLoop:
         adapter = self.ctx.get_exness_adapter()
         try:
             snap = await adapter.get_trading_snapshot()
+            snap_ts = utc_now()
+            validated_snap = validate_broker_snapshot(
+                snap,
+                fetched_at=snap_ts,
+                fallback_sym=sym,
+                max_age_seconds=self.max_snapshot_age_seconds,
+                max_future_seconds=self.max_quote_future_seconds,
+            )
+            if not validated_snap.positions_list_valid:
+                return
             open_pos_map = {
                 str(p.get("position_id") or p.get("id") or ""): p
-                for p in (snap.get("positions") or [])
-                if isinstance(p, dict) and str(p.get("instrument", "")).upper() == sym
+                for p in validated_snap.raw_positions
+                if str(p.get("instrument", "")).upper() == sym
             }
             if not open_pos_map:
                 return
             spec = await adapter.get_instrument_spec(sym)
-            recent_bars = await adapter.get_candles(sym, "M1", count=2, price_type="both")
-            if not recent_bars:
+            live_tick, quote_err = await self._fetch_verified_live_quote(adapter, sym)
+            if live_tick is None:
+                logger.debug("Open-trade profit check skipped (%s): %s", sym, quote_err)
                 return
-            latest = recent_bars[-1]
-            live_bid = float(latest.close)
-            live_ask = float(latest.ask_close if latest.ask_close is not None else latest.close)
+            live_bid = float(live_tick.bid)
+            live_ask = float(live_tick.ask)
         except Exception as exc:
             logger.debug("Open-trade profit check skipped (%s): %s", sym, exc)
             return
@@ -1057,14 +1662,13 @@ class DragonflyLiveLoop:
         logger.info("24/7 DragonflyLiveLoop supervisor started.")
         while not self._stop_event.is_set():
             self._wake_event.clear()
-            if (
-                self.ctx.store.is_live_prediction_enabled()
-                and not self.ctx.store.is_kill_switch_active()
-            ):
+            if self.ctx.store.is_live_prediction_enabled():
                 sym = self.ctx.store.get_live_prediction_symbol(self.ctx.settings.symbol)
                 try:
+                    # Protective position management stays decoupled from new-entry blocks
                     await self._manage_open_demo_profits(sym)
-                    await self.run_one_live_cycle(sym, force=False)
+                    if not self.ctx.store.is_kill_switch_active():
+                        await self.run_one_live_cycle(sym, force=False)
                 except Exception as exc:
                     self.last_error = str(exc)
                     logger.warning("DragonflyLiveLoop cycle error (%s): %s", sym, exc)

@@ -132,7 +132,7 @@ class AccountInfo(BaseModel):
     account_id: str
     account_name: str = ""
     account_type: str = ""
-    is_demo: bool = True
+    is_demo: bool = False
     currency: str = "USD"
     leverage: str = ""
     balance: float = 0.0

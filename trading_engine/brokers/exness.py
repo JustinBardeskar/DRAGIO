@@ -7,6 +7,7 @@ import base64
 import hashlib
 import json
 import logging
+import math
 import random
 import re
 import ssl
@@ -156,6 +157,62 @@ def validate_uint64_id(value: str, label: str = "EXN_ACCOUNT_ID") -> str:
     return cleaned
 
 
+def validate_demo_account_payload(
+    data: Any,
+    *,
+    expected_account_id: str,
+) -> tuple[str, bool, str | None]:
+    """Strictly validate a broker account payload for demo-only order authorization.
+
+    Requirements:
+      - `data` must be a JSON object (`dict`).
+      - `is_demo` must be present and literally Python `bool` `True` (rejects `False`,
+        strings like `"true"`, numbers like `1`/`0`, `None`, and missing keys).
+      - `account_id` must be explicitly present as a non-empty string matching
+        `expected_account_id` (never substitutes the configured ID for a missing field).
+    Returns `(parsed_account_id, is_verified_demo, rejection_reason)`.
+    """
+    if not isinstance(data, dict):
+        return "", False, "malformed account response (expected JSON object)"
+
+    if "account_id" not in data:
+        return "", False, "missing 'account_id' field in broker account response"
+    raw_id = data["account_id"]
+    if raw_id is None:
+        return "", False, "null 'account_id' field in broker account response"
+    if isinstance(raw_id, bool) or not isinstance(raw_id, str):
+        return (
+            "",
+            False,
+            f"invalid non-string 'account_id' ({type(raw_id).__name__}: {raw_id!r}) in broker account response",
+        )
+    parsed_id = raw_id.strip()
+    if not parsed_id:
+        return "", False, "empty 'account_id' field in broker account response"
+    if parsed_id != expected_account_id.strip():
+        return (
+            parsed_id,
+            False,
+            f"account_id mismatch (broker returned {parsed_id!r}, configured {expected_account_id!r})",
+        )
+
+    if "is_demo" not in data:
+        return parsed_id, False, "missing 'is_demo' field in broker account response"
+    raw_is_demo = data["is_demo"]
+    if raw_is_demo is None:
+        return parsed_id, False, "null 'is_demo' field in broker account response"
+    if type(raw_is_demo) is not bool:
+        return (
+            parsed_id,
+            False,
+            f"invalid non-boolean 'is_demo' value ({type(raw_is_demo).__name__}: {raw_is_demo!r})",
+        )
+    if raw_is_demo is not True:
+        return parsed_id, False, "non-demo account (is_demo is False)"
+
+    return parsed_id, True, None
+
+
 class SlidingWindowRateLimiter:
     def __init__(self, max_requests: int = 10, window_seconds: float = 1.0) -> None:
         self.max_requests = max(1, max_requests)
@@ -211,7 +268,9 @@ class ExnessDataAdapter(MarketDataAdapter):
             timeout=timeout_seconds, follow_redirects=False, verify=self._ssl_context
         )
         self._access_point: str | None = None
-        self._verified_demo: bool | None = None
+        self._access_point_account_id: str | None = None
+        self._verified_demo_key: tuple[str, str, str] | None = None
+        self._verified_account_info: AccountInfo | None = None
         self._clock_offset_ms: int = 0
         self._rate_limiter = SlidingWindowRateLimiter(max_requests=10, window_seconds=1.0)
         self._max_candles_per_request: int = 500
@@ -338,7 +397,11 @@ class ExnessDataAdapter(MarketDataAdapter):
         return await self._signed_request("GET", base_url, path_with_query)
 
     async def discover_access_point(self, force_refresh: bool = False) -> str:
-        if self._access_point and not force_refresh:
+        if (
+            self._access_point
+            and self._access_point_account_id == self.account_id
+            and not force_refresh
+        ):
             return self._access_point
         path = f"/v1/trading/access-point?{urlencode({'account_id': self.account_id})}"
         data = await self._signed_get(self.discovery_base_url, path)
@@ -346,15 +409,55 @@ class ExnessDataAdapter(MarketDataAdapter):
         if not isinstance(ap, str) or not ap:
             raise ExnessApiError("Discovery response missing 'access_point'.", payload=data)
         self._access_point = validate_https_origin(ap)
+        self._access_point_account_id = self.account_id
         return self._access_point
 
-    async def _assert_demo_account(self) -> None:
-        if self._verified_demo is None:
-            self._verified_demo = bool((await self.get_account_info()).is_demo)
-        if not self._verified_demo:
+    def _build_account_info_from_payload(self, data: dict[str, Any]) -> AccountInfo:
+        settings = data.get("settings") if isinstance(data.get("settings"), dict) else {}
+        raw_id = data.get("account_id")
+        parsed_id = raw_id.strip() if isinstance(raw_id, str) else ""
+        raw_is_demo = data.get("is_demo")
+        is_demo_literal = type(raw_is_demo) is bool and raw_is_demo is True
+        return AccountInfo(
+            account_id=parsed_id,
+            account_name=str(data.get("account_name", "")),
+            account_type=str(data.get("account_type", "")),
+            is_demo=is_demo_literal,
+            currency=str(settings.get("currency", "USD")),
+            leverage=str(settings.get("leverage", "")),
+            trade_mode=str(settings.get("trade_mode", "enabled")),
+            account_status=str(settings.get("account_status", "active")),
+        )
+
+    async def verify_demo_account(self, *, force_refresh: bool = True) -> AccountInfo:
+        """Verify directly with Exness that `self.account_id` is an explicitly confirmed DEMO account.
+
+        Never reuses verification across accounts, origins, or access points; rejects `False`,
+        strings, numbers, `None`, missing fields, and `account_id` mismatches.
+        """
+        expected_id = validate_uint64_id(self.account_id)
+        ap = await self.discover_access_point(force_refresh=(self._access_point_account_id != expected_id))
+        identity_key = (expected_id, self.discovery_base_url, ap)
+        if not force_refresh and self._verified_demo_key == identity_key and self._verified_account_info is not None:
+            return self._verified_account_info
+
+        # Clear any prior verification before checking so failures never leave stale approval
+        self._verified_demo_key = None
+        self._verified_account_info = None
+        data = await self._signed_get(ap, f"/v1/configuration/accounts/{expected_id}/account")
+        _, ok, reason = validate_demo_account_payload(data, expected_account_id=expected_id)
+        if not ok:
             raise PermissionError(
-                f"Blocked order mutation on non-demo account #{self.account_id}. Only DEMO accounts are permitted."
+                f"Blocked order mutation on account #{expected_id}: {reason}. "
+                "Only verified DEMO accounts matching the configured account_id are permitted."
             )
+        info = self._build_account_info_from_payload(data)
+        self._verified_demo_key = identity_key
+        self._verified_account_info = info
+        return info
+
+    async def _assert_demo_account(self, *, force_refresh: bool = True) -> AccountInfo:
+        return await self.verify_demo_account(force_refresh=force_refresh)
 
     async def get_limits(self) -> dict[str, Any]:
         ap = await self.discover_access_point()
@@ -372,17 +475,7 @@ class ExnessDataAdapter(MarketDataAdapter):
     async def get_account_info(self) -> AccountInfo:
         ap = await self.discover_access_point()
         data = await self._signed_get(ap, f"/v1/configuration/accounts/{self.account_id}/account")
-        settings = data.get("settings") or {}
-        return AccountInfo(
-            account_id=str(data.get("account_id", self.account_id)),
-            account_name=str(data.get("account_name", "")),
-            account_type=str(data.get("account_type", "")),
-            is_demo=bool(data.get("is_demo", True)),
-            currency=str(settings.get("currency", "USD")),
-            leverage=str(settings.get("leverage", "")),
-            trade_mode=str(settings.get("trade_mode", "enabled")),
-            account_status=str(settings.get("account_status", "active")),
-        )
+        return self._build_account_info_from_payload(data)
 
     async def get_instruments(self, tradable_only: bool = True) -> list[str]:
         ap = await self.discover_access_point()
@@ -484,28 +577,28 @@ class ExnessDataAdapter(MarketDataAdapter):
                     )
                 )
 
-        if candles and candles[-1].ask_close is not None:
-            last = candles[-1]
-            self._last_ticks[instrument] = Tick(
-                instrument=instrument, bid=last.close, ask=last.ask_close, timestamp=last.open_time
-            )
+        # Closed/historical candles are for signal generation only; never populate live tick cache
+        # from candle closes or stamp candle prices with utc_now().
         return candles
 
+    async def get_current_quote(self, instrument: str) -> Tick | None:
+        """Return the latest verified live broker bid/ask tick (original event timestamp) or None.
+
+        Never fabricates a quote from closed candles, never replaces a missing ask with bid,
+        and never stamps old prices with `utc_now()`.
+        """
+        sym = instrument.strip().upper()
+        tick = self._last_ticks.get(instrument) or self._last_ticks.get(sym)
+        if tick is None:
+            return None
+        if (tick.instrument or "").strip().upper() != sym:
+            return None
+        return tick
+
     async def get_latest_tick(self, instrument: str) -> Tick:
-        cached = self._last_ticks.get(instrument)
-        if cached and (utc_now() - cached.timestamp) < timedelta(seconds=15):
-            return cached
-        candles = await self.get_candles(instrument=instrument, timeframe="M1", count=5, price_type="both")
-        if not candles:
-            raise ExnessApiError(f"No quote data available for {instrument}.")
-        last = candles[-1]
-        tick = Tick(
-            instrument=instrument,
-            bid=last.close,
-            ask=last.ask_close if last.ask_close is not None else last.close,
-            timestamp=utc_now(),
-        )
-        self._last_ticks[instrument] = tick
+        tick = await self.get_current_quote(instrument)
+        if tick is None:
+            raise ExnessApiError(f"No verified live bid/ask quote available for {instrument}.")
         return tick
 
     async def get_trading_snapshot(self) -> dict[str, Any]:
@@ -551,7 +644,7 @@ class ExnessDataAdapter(MarketDataAdapter):
         wait_for_result: bool = True,
     ) -> dict[str, Any]:
         """Place a market BUY or SELL order on a verified Exness DEMO account."""
-        await self._assert_demo_account()
+        await self._assert_demo_account(force_refresh=True)
         side_lower = side.strip().lower()
         if side_lower not in ("buy", "sell"):
             raise ValueError("side must be 'buy' or 'sell'.")
@@ -597,7 +690,7 @@ class ExnessDataAdapter(MarketDataAdapter):
         wait_for_result: bool = True,
     ) -> dict[str, Any]:
         """Close an open position on a verified Exness DEMO account."""
-        await self._assert_demo_account()
+        await self._assert_demo_account(force_refresh=True)
         pos_id = validate_uint64_id(str(position_id), label="position_id")
         ap = await self.discover_access_point()
         path = f"/v1/trading/accounts/{self.account_id}/positions/{pos_id}"
@@ -665,12 +758,29 @@ class ExnessDataAdapter(MarketDataAdapter):
                         except asyncio.TimeoutError:
                             continue
                         data = json.loads(raw_msg)
-                        if "bid" in data and "ask" in data and "instrument" in data:
+                        if (
+                            isinstance(data, dict)
+                            and data.get("bid") is not None
+                            and data.get("ask") is not None
+                            and data.get("instrument")
+                            and data.get("timestamp")
+                        ):
+                            try:
+                                bid_v = float(data["bid"])
+                                ask_v = float(data["ask"])
+                                ts_v = datetime.fromisoformat(str(data["timestamp"]).replace("Z", "+00:00"))
+                                if ts_v.tzinfo is None:
+                                    continue
+                                ts_v = ts_v.astimezone(timezone.utc)
+                            except (TypeError, ValueError):
+                                continue
+                            if not (math.isfinite(bid_v) and math.isfinite(ask_v) and bid_v > 0.0 and ask_v >= bid_v):
+                                continue
                             tick = Tick(
-                                instrument=str(data["instrument"]),
-                                bid=float(data["bid"]),
-                                ask=float(data["ask"]),
-                                timestamp=datetime.fromisoformat(data["timestamp"]).astimezone(timezone.utc),
+                                instrument=str(data["instrument"]).strip().upper(),
+                                bid=bid_v,
+                                ask=ask_v,
+                                timestamp=ts_v,
                             )
                             self._last_ticks[tick.instrument] = tick
                             maybe = on_tick(tick)

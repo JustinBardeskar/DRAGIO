@@ -9,7 +9,8 @@ Safety invariants:
 
 from __future__ import annotations
 
-from datetime import datetime
+import math
+from datetime import datetime, timezone
 from decimal import Decimal, ROUND_FLOOR
 
 from trading_engine.models import (
@@ -37,6 +38,8 @@ class RiskManager:
         max_daily_loss_pct: float = 3.0,
         max_open_trades: int = 1,
         max_spread_points: float = 0.80,
+        max_quote_age_seconds: float | None = None,
+        max_quote_future_seconds: float = 5.0,
     ) -> None:
         self.risk_per_trade_pct = float(risk_per_trade_pct)
         self.min_risk_per_trade_pct = float(min_risk_per_trade_pct)
@@ -44,6 +47,74 @@ class RiskManager:
         self.max_daily_loss_pct = float(max_daily_loss_pct)
         self.max_open_trades = int(max_open_trades)
         self.max_spread_points = float(max_spread_points)
+        self.max_quote_age_seconds = (
+            float(max_quote_age_seconds) if max_quote_age_seconds is not None else None
+        )
+        self.max_quote_future_seconds = float(max_quote_future_seconds)
+
+    @staticmethod
+    def validate_quote(
+        tick: Tick | None,
+        *,
+        expected_instrument: str,
+        now: datetime,
+        max_age_seconds: float | None = None,
+        max_future_seconds: float = 5.0,
+    ) -> tuple[bool, str]:
+        """Strictly validate a broker bid/ask quote for order approval.
+
+        Rejects missing, instrument-mismatched, non-finite, non-positive, crossed,
+        timezone-less, stale, or implausibly future-dated quotes.
+        """
+        if tick is None:
+            return False, "Missing broker bid/ask quote — cannot approve order."
+
+        exp_sym = (expected_instrument or "").strip().upper()
+        got_sym = (tick.instrument or "").strip().upper()
+        if not got_sym or got_sym != exp_sym:
+            return (
+                False,
+                f"Quote instrument mismatch: quote={tick.instrument!r} != expected={expected_instrument!r}.",
+            )
+
+        bid = tick.bid
+        ask = tick.ask
+        if (
+            isinstance(bid, bool)
+            or isinstance(ask, bool)
+            or not isinstance(bid, (int, float))
+            or not isinstance(ask, (int, float))
+            or not (math.isfinite(float(bid)) and math.isfinite(float(ask)))
+        ):
+            return False, f"Non-finite broker quote: bid={bid!r}, ask={ask!r}."
+
+        bid_f = float(bid)
+        ask_f = float(ask)
+        if bid_f <= 0.0 or ask_f <= 0.0:
+            return False, f"Non-positive broker quote: bid={bid_f}, ask={ask_f}."
+
+        if ask_f < bid_f:
+            return False, f"Crossed broker quote: ask ({ask_f}) < bid ({bid_f})."
+
+        ts = tick.timestamp
+        if not isinstance(ts, datetime) or ts.tzinfo is None:
+            return False, "Invalid broker quote timestamp (missing timezone-aware event timestamp)."
+
+        check_utc = now.astimezone(timezone.utc) if now.tzinfo is not None else now.replace(tzinfo=timezone.utc)
+        ts_utc = ts.astimezone(timezone.utc)
+        age_sec = (check_utc - ts_utc).total_seconds()
+        if age_sec < -float(max_future_seconds):
+            return (
+                False,
+                f"Future-dated broker quote: timestamp is {-age_sec:.2f}s ahead of clock "
+                f"(max skew {float(max_future_seconds):.2f}s).",
+            )
+        if max_age_seconds is not None and age_sec > float(max_age_seconds):
+            return (
+                False,
+                f"Stale broker quote: age {age_sec:.2f}s > max {float(max_age_seconds):.2f}s.",
+            )
+        return True, "ok"
 
     @staticmethod
     def calculate_lot_size(
@@ -60,7 +131,12 @@ class RiskManager:
         Rounds DOWN to `spec.volume_step`, caps at `spec.volume_max`, and returns
         `Decimal("0")` if the result is below `spec.volume_min`.
         """
-        if balance <= 0 or risk_pct <= 0 or size_multiplier <= 0:
+        if any(
+            isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(float(v))
+            for v in (balance, risk_pct, entry_price, stop_loss, size_multiplier)
+        ):
+            return Decimal("0"), 0.0
+        if balance <= 0 or risk_pct <= 0 or size_multiplier <= 0 or entry_price <= 0 or stop_loss <= 0:
             return Decimal("0"), 0.0
 
         # Advisory multiplier can never amplify risk above 1.0x
@@ -95,12 +171,13 @@ class RiskManager:
         balance: float,
         daily_realized_pnl: float,
         open_positions: list[Position],
-        current_tick: Tick,
+        current_tick: Tick | None,
         spec: InstrumentSpec,
         kill_switch_active: bool,
         latest_advice: AdviceRecord | None,
         signal_already_processed: bool,
         now: datetime | None = None,
+        max_quote_age_seconds: float | None = None,
     ) -> RiskEvaluation:
         """Run all deterministic risk filters and return an auditable RiskEvaluation."""
         check_time = now or utc_now()
@@ -123,10 +200,36 @@ class RiskManager:
                 reason=f"Duplicate signal blocked: '{signal.signal_id}' already processed.",
             )
 
-        if signal.stop_loss is None:
+        if (
+            isinstance(balance, bool)
+            or not isinstance(balance, (int, float))
+            or not math.isfinite(float(balance))
+            or float(balance) <= 0.0
+        ):
             return RiskEvaluation(
                 approved=False,
-                reason="Missing stop_loss — every order requires a stop loss.",
+                reason=f"Invalid account balance ({balance!r}) — cannot approve order.",
+            )
+
+        if (
+            isinstance(daily_realized_pnl, bool)
+            or not isinstance(daily_realized_pnl, (int, float))
+            or not math.isfinite(float(daily_realized_pnl))
+        ):
+            return RiskEvaluation(
+                approved=False,
+                reason=f"Invalid daily_realized_pnl ({daily_realized_pnl!r}) — cannot approve order.",
+            )
+
+        if (
+            signal.stop_loss is None
+            or isinstance(signal.stop_loss, bool)
+            or not math.isfinite(float(signal.stop_loss))
+            or float(signal.stop_loss) <= 0.0
+        ):
+            return RiskEvaluation(
+                approved=False,
+                reason="Missing or invalid stop_loss — every order requires a finite positive stop loss.",
             )
 
         if len(open_positions) >= self.max_open_trades:
@@ -135,8 +238,8 @@ class RiskManager:
                 reason=f"Max open trades limit reached ({len(open_positions)}/{self.max_open_trades}).",
             )
 
-        max_daily_loss_amount = balance * (self.max_daily_loss_pct / 100.0)
-        if daily_realized_pnl <= -max_daily_loss_amount:
+        max_daily_loss_amount = float(balance) * (self.max_daily_loss_pct / 100.0)
+        if float(daily_realized_pnl) <= -max_daily_loss_amount:
             return RiskEvaluation(
                 approved=False,
                 reason=(
@@ -145,22 +248,39 @@ class RiskManager:
                 ),
             )
 
-        if current_tick.spread > self.max_spread_points:
+        eff_max_quote_age = (
+            max_quote_age_seconds
+            if max_quote_age_seconds is not None
+            else self.max_quote_age_seconds
+        )
+        quote_ok, quote_reason = self.validate_quote(
+            current_tick,
+            expected_instrument=signal.instrument,
+            now=check_time,
+            max_age_seconds=eff_max_quote_age,
+            max_future_seconds=self.max_quote_future_seconds,
+        )
+        if not quote_ok:
+            return RiskEvaluation(approved=False, reason=quote_reason)
+        assert current_tick is not None
+
+        # Recalculate spread, real entry price, stop distance, and position size from the validated quote
+        quote_spread = round(float(current_tick.ask) - float(current_tick.bid), 6)
+        if quote_spread > self.max_spread_points:
             return RiskEvaluation(
                 approved=False,
                 reason=(
-                    f"Spread too wide: {current_tick.spread:.4f} > max {self.max_spread_points:.4f}."
+                    f"Spread too wide: {quote_spread:.4f} > max {self.max_spread_points:.4f}."
                 ),
             )
 
-        # Evaluate real entry price vs stop loss direction
-        real_entry = current_tick.ask if signal.direction == SignalDirection.BUY else current_tick.bid
-        if signal.direction == SignalDirection.BUY and signal.stop_loss >= real_entry:
+        real_entry = float(current_tick.ask) if signal.direction == SignalDirection.BUY else float(current_tick.bid)
+        if signal.direction == SignalDirection.BUY and float(signal.stop_loss) >= real_entry:
             return RiskEvaluation(
                 approved=False,
                 reason=f"Invalid BUY stop_loss ({signal.stop_loss}) >= real ask ({real_entry}).",
             )
-        if signal.direction == SignalDirection.SELL and signal.stop_loss <= real_entry:
+        if signal.direction == SignalDirection.SELL and float(signal.stop_loss) <= real_entry:
             return RiskEvaluation(
                 approved=False,
                 reason=f"Invalid SELL stop_loss ({signal.stop_loss}) <= real bid ({real_entry}).",
