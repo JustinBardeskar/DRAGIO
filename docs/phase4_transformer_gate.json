@@ -1,0 +1,892 @@
+{
+  "experiment_line": "DragonflyTransformer_M15_Standalone_Gate",
+  "gate_folds": [
+    "2025-09",
+    "2025-12",
+    "2026-03",
+    "2026-06"
+  ],
+  "seeds": [
+    42,
+    137,
+    2026
+  ],
+  "loss_protocol": {
+    "primary": "Option_B_unweighted_BCEWithLogits_buy_sell",
+    "pred_loss_weight": 0.15,
+    "abort_loss_weight": 0.0
+  },
+  "file_hashes": {
+    "research_parquet": "21fe8cdd217f7d25888ce2efff32de325a17b00abd1064c524b9c780ed7e0bde",
+    "htf_features.py": "dad1e67397b4129302e2d08efc1c4c048bcab82a00822ebbf45a830f28add18a",
+    "raw_ohlc_features.py": "b8a7228bd51c897797d8a741e49fe1ef07c1cce1a01c353b281df3c57ade523e",
+    "transformer_runner.py": "b7d54cebb41dc5410e92d819d7d6ec0ae0da8a3827d5ee0f588c4a1b202c1741"
+  },
+  "total_wall_sec": 10152.3,
+  "auc_intervals_total": 36,
+  "auc_intervals_excluding_050": 0,
+  "expected_chance_exclusions_at_99ci": 0.36,
+  "gate_passing_configs": [],
+  "val_selected_winner": null,
+  "overall_gate_decision": "STOP_NO_SIGNAL_DETECTABLE_AT_GATE_POWER",
+  "variants": {
+    "V13": {
+      "config": {
+        "variant_id": "V13",
+        "name": "TF-C1-Base",
+        "d_model": 48,
+        "nhead": 4,
+        "num_layers": 2,
+        "dim_feedforward": 96,
+        "dropout": 0.15,
+        "weight_decay": 0.001,
+        "window_len": 64,
+        "input_type": "htf10"
+      },
+      "seeds": [
+        42,
+        137,
+        2026
+      ],
+      "val_auc_mean_across_4folds_3seeds": 0.5105,
+      "total_train_sec": 2341.5,
+      "per_seed_combined_auc": {
+        "42": {
+          "buy_auc": 0.5081,
+          "sell_auc": 0.5472
+        },
+        "137": {
+          "buy_auc": 0.5072,
+          "sell_auc": 0.5178
+        },
+        "2026": {
+          "buy_auc": 0.508,
+          "sell_auc": 0.5164
+        }
+      },
+      "screen_99ci": {
+        "ERA_A": {
+          "BUY": {
+            "n_bars": 3229,
+            "n_days": 52,
+            "roc_auc": 0.4914,
+            "auc_ci99_low": 0.4184,
+            "auc_ci99_high": 0.5618,
+            "auc_se_boot": 0.02842,
+            "mde_auc_80": 0.5971,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": 0.0493,
+            "top_decile_net_r": 0.1732,
+            "top_decile_lift_r": 0.1239,
+            "lift_ci99_low": -0.3764,
+            "lift_ci99_high": 0.43
+          },
+          "SELL": {
+            "n_bars": 3229,
+            "n_days": 52,
+            "roc_auc": 0.5301,
+            "auc_ci99_low": 0.4509,
+            "auc_ci99_high": 0.6007,
+            "auc_se_boot": 0.02936,
+            "mde_auc_80": 0.6003,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": -0.1585,
+            "top_decile_net_r": -0.1193,
+            "top_decile_lift_r": 0.0393,
+            "lift_ci99_low": -0.3372,
+            "lift_ci99_high": 0.565
+          }
+        },
+        "ERA_B": {
+          "BUY": {
+            "n_bars": 3275,
+            "n_days": 53,
+            "roc_auc": 0.5116,
+            "auc_ci99_low": 0.4463,
+            "auc_ci99_high": 0.575,
+            "auc_se_boot": 0.02471,
+            "mde_auc_80": 0.5845,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": -0.1787,
+            "top_decile_net_r": -0.0007,
+            "top_decile_lift_r": 0.1779,
+            "lift_ci99_low": -0.0747,
+            "lift_ci99_high": 0.558
+          },
+          "SELL": {
+            "n_bars": 3275,
+            "n_days": 53,
+            "roc_auc": 0.4816,
+            "auc_ci99_low": 0.4092,
+            "auc_ci99_high": 0.5495,
+            "auc_se_boot": 0.02728,
+            "mde_auc_80": 0.5932,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": 0.1278,
+            "top_decile_net_r": -0.0492,
+            "top_decile_lift_r": -0.177,
+            "lift_ci99_low": -0.5676,
+            "lift_ci99_high": 0.3018
+          }
+        },
+        "COMBINED": {
+          "BUY": {
+            "n_bars": 6504,
+            "n_days": 105,
+            "roc_auc": 0.5079,
+            "auc_ci99_low": 0.4577,
+            "auc_ci99_high": 0.56,
+            "auc_se_boot": 0.01977,
+            "mde_auc_80": 0.5676,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": -0.0655,
+            "top_decile_net_r": 0.0905,
+            "top_decile_lift_r": 0.156,
+            "lift_ci99_low": -0.1468,
+            "lift_ci99_high": 0.4372
+          },
+          "SELL": {
+            "n_bars": 6504,
+            "n_days": 105,
+            "roc_auc": 0.5294,
+            "auc_ci99_low": 0.4731,
+            "auc_ci99_high": 0.5815,
+            "auc_se_boot": 0.02071,
+            "mde_auc_80": 0.5708,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": -0.0144,
+            "top_decile_net_r": -0.0352,
+            "top_decile_lift_r": -0.0208,
+            "lift_ci99_low": -0.3091,
+            "lift_ci99_high": 0.2943
+          }
+        }
+      },
+      "buy_passes_gate": false,
+      "sell_passes_gate": false,
+      "passes_gate": false,
+      "verdict": "NO_SIGNAL_AT_GATE_POWER"
+    },
+    "V14": {
+      "config": {
+        "variant_id": "V14",
+        "name": "TF-C2-Reg",
+        "d_model": 48,
+        "nhead": 4,
+        "num_layers": 2,
+        "dim_feedforward": 96,
+        "dropout": 0.3,
+        "weight_decay": 0.01,
+        "window_len": 64,
+        "input_type": "htf10"
+      },
+      "seeds": [
+        42,
+        137,
+        2026
+      ],
+      "val_auc_mean_across_4folds_3seeds": 0.5104,
+      "total_train_sec": 2416.1,
+      "per_seed_combined_auc": {
+        "42": {
+          "buy_auc": 0.5136,
+          "sell_auc": 0.5488
+        },
+        "137": {
+          "buy_auc": 0.5123,
+          "sell_auc": 0.5187
+        },
+        "2026": {
+          "buy_auc": 0.5053,
+          "sell_auc": 0.5217
+        }
+      },
+      "screen_99ci": {
+        "ERA_A": {
+          "BUY": {
+            "n_bars": 3229,
+            "n_days": 52,
+            "roc_auc": 0.4948,
+            "auc_ci99_low": 0.4218,
+            "auc_ci99_high": 0.5648,
+            "auc_se_boot": 0.0283,
+            "mde_auc_80": 0.5967,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": 0.0493,
+            "top_decile_net_r": 0.1913,
+            "top_decile_lift_r": 0.142,
+            "lift_ci99_low": -0.3807,
+            "lift_ci99_high": 0.4518
+          },
+          "SELL": {
+            "n_bars": 3229,
+            "n_days": 52,
+            "roc_auc": 0.5318,
+            "auc_ci99_low": 0.4526,
+            "auc_ci99_high": 0.6017,
+            "auc_se_boot": 0.02913,
+            "mde_auc_80": 0.5996,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": -0.1585,
+            "top_decile_net_r": -0.1331,
+            "top_decile_lift_r": 0.0254,
+            "lift_ci99_low": -0.3573,
+            "lift_ci99_high": 0.5666
+          }
+        },
+        "ERA_B": {
+          "BUY": {
+            "n_bars": 3275,
+            "n_days": 53,
+            "roc_auc": 0.5128,
+            "auc_ci99_low": 0.4474,
+            "auc_ci99_high": 0.5757,
+            "auc_se_boot": 0.02469,
+            "mde_auc_80": 0.5844,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": -0.1787,
+            "top_decile_net_r": -0.0231,
+            "top_decile_lift_r": 0.1556,
+            "lift_ci99_low": -0.1079,
+            "lift_ci99_high": 0.4722
+          },
+          "SELL": {
+            "n_bars": 3275,
+            "n_days": 53,
+            "roc_auc": 0.4827,
+            "auc_ci99_low": 0.4105,
+            "auc_ci99_high": 0.5507,
+            "auc_se_boot": 0.02712,
+            "mde_auc_80": 0.5927,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": 0.1278,
+            "top_decile_net_r": -0.037,
+            "top_decile_lift_r": -0.1648,
+            "lift_ci99_low": -0.5648,
+            "lift_ci99_high": 0.3299
+          }
+        },
+        "COMBINED": {
+          "BUY": {
+            "n_bars": 6504,
+            "n_days": 105,
+            "roc_auc": 0.5116,
+            "auc_ci99_low": 0.4612,
+            "auc_ci99_high": 0.5639,
+            "auc_se_boot": 0.01976,
+            "mde_auc_80": 0.5675,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": -0.0655,
+            "top_decile_net_r": 0.0954,
+            "top_decile_lift_r": 0.1609,
+            "lift_ci99_low": -0.1525,
+            "lift_ci99_high": 0.455
+          },
+          "SELL": {
+            "n_bars": 6504,
+            "n_days": 105,
+            "roc_auc": 0.5322,
+            "auc_ci99_low": 0.4751,
+            "auc_ci99_high": 0.5839,
+            "auc_se_boot": 0.02073,
+            "mde_auc_80": 0.5708,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": -0.0144,
+            "top_decile_net_r": -0.0575,
+            "top_decile_lift_r": -0.0431,
+            "lift_ci99_low": -0.3239,
+            "lift_ci99_high": 0.2616
+          }
+        }
+      },
+      "buy_passes_gate": false,
+      "sell_passes_gate": false,
+      "passes_gate": false,
+      "verdict": "NO_SIGNAL_AT_GATE_POWER"
+    },
+    "V15": {
+      "config": {
+        "variant_id": "V15",
+        "name": "TF-C3-Win32",
+        "d_model": 48,
+        "nhead": 4,
+        "num_layers": 2,
+        "dim_feedforward": 96,
+        "dropout": 0.25,
+        "weight_decay": 0.01,
+        "window_len": 32,
+        "input_type": "htf10"
+      },
+      "seeds": [
+        42,
+        137,
+        2026
+      ],
+      "val_auc_mean_across_4folds_3seeds": 0.5126,
+      "total_train_sec": 1115.7,
+      "per_seed_combined_auc": {
+        "42": {
+          "buy_auc": 0.4884,
+          "sell_auc": 0.517
+        },
+        "137": {
+          "buy_auc": 0.5059,
+          "sell_auc": 0.5468
+        },
+        "2026": {
+          "buy_auc": 0.5128,
+          "sell_auc": 0.4854
+        }
+      },
+      "screen_99ci": {
+        "ERA_A": {
+          "BUY": {
+            "n_bars": 3229,
+            "n_days": 52,
+            "roc_auc": 0.5155,
+            "auc_ci99_low": 0.452,
+            "auc_ci99_high": 0.5776,
+            "auc_se_boot": 0.02454,
+            "mde_auc_80": 0.5839,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": 0.0493,
+            "top_decile_net_r": 0.0708,
+            "top_decile_lift_r": 0.0215,
+            "lift_ci99_low": -0.3544,
+            "lift_ci99_high": 0.3142
+          },
+          "SELL": {
+            "n_bars": 3229,
+            "n_days": 52,
+            "roc_auc": 0.5218,
+            "auc_ci99_low": 0.4443,
+            "auc_ci99_high": 0.5947,
+            "auc_se_boot": 0.02937,
+            "mde_auc_80": 0.6004,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": -0.1585,
+            "top_decile_net_r": -0.2431,
+            "top_decile_lift_r": -0.0846,
+            "lift_ci99_low": -0.41,
+            "lift_ci99_high": 0.3434
+          }
+        },
+        "ERA_B": {
+          "BUY": {
+            "n_bars": 3275,
+            "n_days": 53,
+            "roc_auc": 0.4968,
+            "auc_ci99_low": 0.432,
+            "auc_ci99_high": 0.5571,
+            "auc_se_boot": 0.02458,
+            "mde_auc_80": 0.584,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": -0.1787,
+            "top_decile_net_r": -0.0527,
+            "top_decile_lift_r": 0.126,
+            "lift_ci99_low": -0.1742,
+            "lift_ci99_high": 0.4219
+          },
+          "SELL": {
+            "n_bars": 3275,
+            "n_days": 53,
+            "roc_auc": 0.4957,
+            "auc_ci99_low": 0.4249,
+            "auc_ci99_high": 0.5613,
+            "auc_se_boot": 0.02665,
+            "mde_auc_80": 0.5911,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": 0.1278,
+            "top_decile_net_r": 0.0656,
+            "top_decile_lift_r": -0.0622,
+            "lift_ci99_low": -0.582,
+            "lift_ci99_high": 0.3562
+          }
+        },
+        "COMBINED": {
+          "BUY": {
+            "n_bars": 6504,
+            "n_days": 105,
+            "roc_auc": 0.4979,
+            "auc_ci99_low": 0.4524,
+            "auc_ci99_high": 0.5423,
+            "auc_se_boot": 0.01766,
+            "mde_auc_80": 0.5604,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": -0.0655,
+            "top_decile_net_r": -0.0064,
+            "top_decile_lift_r": 0.0591,
+            "lift_ci99_low": -0.1503,
+            "lift_ci99_high": 0.2726
+          },
+          "SELL": {
+            "n_bars": 6504,
+            "n_days": 105,
+            "roc_auc": 0.5192,
+            "auc_ci99_low": 0.4655,
+            "auc_ci99_high": 0.5709,
+            "auc_se_boot": 0.02045,
+            "mde_auc_80": 0.5699,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": -0.0144,
+            "top_decile_net_r": -0.029,
+            "top_decile_lift_r": -0.0147,
+            "lift_ci99_low": -0.3332,
+            "lift_ci99_high": 0.2817
+          }
+        }
+      },
+      "buy_passes_gate": false,
+      "sell_passes_gate": false,
+      "passes_gate": false,
+      "verdict": "NO_SIGNAL_AT_GATE_POWER"
+    },
+    "V16": {
+      "config": {
+        "variant_id": "V16",
+        "name": "TF-C4-Large",
+        "d_model": 64,
+        "nhead": 4,
+        "num_layers": 3,
+        "dim_feedforward": 128,
+        "dropout": 0.25,
+        "weight_decay": 0.01,
+        "window_len": 64,
+        "input_type": "htf10"
+      },
+      "seeds": [
+        42,
+        137,
+        2026
+      ],
+      "val_auc_mean_across_4folds_3seeds": 0.5123,
+      "total_train_sec": 4672.3,
+      "per_seed_combined_auc": {
+        "42": {
+          "buy_auc": 0.4766,
+          "sell_auc": 0.5189
+        },
+        "137": {
+          "buy_auc": 0.5226,
+          "sell_auc": 0.5085
+        },
+        "2026": {
+          "buy_auc": 0.4981,
+          "sell_auc": 0.5216
+        }
+      },
+      "screen_99ci": {
+        "ERA_A": {
+          "BUY": {
+            "n_bars": 3229,
+            "n_days": 52,
+            "roc_auc": 0.5019,
+            "auc_ci99_low": 0.4279,
+            "auc_ci99_high": 0.578,
+            "auc_se_boot": 0.02912,
+            "mde_auc_80": 0.5995,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": 0.0493,
+            "top_decile_net_r": 0.2443,
+            "top_decile_lift_r": 0.1949,
+            "lift_ci99_low": -0.4427,
+            "lift_ci99_high": 0.5635
+          },
+          "SELL": {
+            "n_bars": 3229,
+            "n_days": 52,
+            "roc_auc": 0.538,
+            "auc_ci99_low": 0.4572,
+            "auc_ci99_high": 0.6122,
+            "auc_se_boot": 0.03035,
+            "mde_auc_80": 0.6037,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": -0.1585,
+            "top_decile_net_r": -0.172,
+            "top_decile_lift_r": -0.0135,
+            "lift_ci99_low": -0.3964,
+            "lift_ci99_high": 0.4552
+          }
+        },
+        "ERA_B": {
+          "BUY": {
+            "n_bars": 3275,
+            "n_days": 53,
+            "roc_auc": 0.5096,
+            "auc_ci99_low": 0.4489,
+            "auc_ci99_high": 0.5752,
+            "auc_se_boot": 0.02408,
+            "mde_auc_80": 0.5823,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": -0.1787,
+            "top_decile_net_r": -0.0785,
+            "top_decile_lift_r": 0.1002,
+            "lift_ci99_low": -0.2962,
+            "lift_ci99_high": 0.5711
+          },
+          "SELL": {
+            "n_bars": 3275,
+            "n_days": 53,
+            "roc_auc": 0.4896,
+            "auc_ci99_low": 0.4193,
+            "auc_ci99_high": 0.5535,
+            "auc_se_boot": 0.02644,
+            "mde_auc_80": 0.5904,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": 0.1278,
+            "top_decile_net_r": 0.2411,
+            "top_decile_lift_r": 0.1133,
+            "lift_ci99_low": -0.2712,
+            "lift_ci99_high": 0.5431
+          }
+        },
+        "COMBINED": {
+          "BUY": {
+            "n_bars": 6504,
+            "n_days": 105,
+            "roc_auc": 0.4988,
+            "auc_ci99_low": 0.4502,
+            "auc_ci99_high": 0.5493,
+            "auc_se_boot": 0.0194,
+            "mde_auc_80": 0.5663,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": -0.0655,
+            "top_decile_net_r": 0.0804,
+            "top_decile_lift_r": 0.1459,
+            "lift_ci99_low": -0.1984,
+            "lift_ci99_high": 0.4834
+          },
+          "SELL": {
+            "n_bars": 6504,
+            "n_days": 105,
+            "roc_auc": 0.5176,
+            "auc_ci99_low": 0.4627,
+            "auc_ci99_high": 0.5699,
+            "auc_se_boot": 0.02069,
+            "mde_auc_80": 0.5707,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": -0.0144,
+            "top_decile_net_r": 0.0383,
+            "top_decile_lift_r": 0.0527,
+            "lift_ci99_low": -0.2293,
+            "lift_ci99_high": 0.3641
+          }
+        }
+      },
+      "buy_passes_gate": false,
+      "sell_passes_gate": false,
+      "passes_gate": false,
+      "verdict": "NO_SIGNAL_AT_GATE_POWER"
+    },
+    "V17": {
+      "config": {
+        "variant_id": "V17",
+        "name": "TF-C5-LargeW32",
+        "d_model": 64,
+        "nhead": 4,
+        "num_layers": 3,
+        "dim_feedforward": 128,
+        "dropout": 0.3,
+        "weight_decay": 0.01,
+        "window_len": 32,
+        "input_type": "htf10"
+      },
+      "seeds": [
+        42,
+        137,
+        2026
+      ],
+      "val_auc_mean_across_4folds_3seeds": 0.5135,
+      "total_train_sec": 1998.6,
+      "per_seed_combined_auc": {
+        "42": {
+          "buy_auc": 0.5048,
+          "sell_auc": 0.54
+        },
+        "137": {
+          "buy_auc": 0.506,
+          "sell_auc": 0.5446
+        },
+        "2026": {
+          "buy_auc": 0.5053,
+          "sell_auc": 0.5179
+        }
+      },
+      "screen_99ci": {
+        "ERA_A": {
+          "BUY": {
+            "n_bars": 3229,
+            "n_days": 52,
+            "roc_auc": 0.5241,
+            "auc_ci99_low": 0.4622,
+            "auc_ci99_high": 0.5848,
+            "auc_se_boot": 0.0234,
+            "mde_auc_80": 0.58,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": 0.0493,
+            "top_decile_net_r": 0.236,
+            "top_decile_lift_r": 0.1866,
+            "lift_ci99_low": -0.1864,
+            "lift_ci99_high": 0.535
+          },
+          "SELL": {
+            "n_bars": 3229,
+            "n_days": 52,
+            "roc_auc": 0.5125,
+            "auc_ci99_low": 0.4263,
+            "auc_ci99_high": 0.5964,
+            "auc_se_boot": 0.03358,
+            "mde_auc_80": 0.6148,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": -0.1585,
+            "top_decile_net_r": -0.2277,
+            "top_decile_lift_r": -0.0691,
+            "lift_ci99_low": -0.4286,
+            "lift_ci99_high": 0.4135
+          }
+        },
+        "ERA_B": {
+          "BUY": {
+            "n_bars": 3275,
+            "n_days": 53,
+            "roc_auc": 0.4933,
+            "auc_ci99_low": 0.4219,
+            "auc_ci99_high": 0.5577,
+            "auc_se_boot": 0.0261,
+            "mde_auc_80": 0.5892,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": -0.1787,
+            "top_decile_net_r": -0.1416,
+            "top_decile_lift_r": 0.0371,
+            "lift_ci99_low": -0.2606,
+            "lift_ci99_high": 0.3974
+          },
+          "SELL": {
+            "n_bars": 3275,
+            "n_days": 53,
+            "roc_auc": 0.5055,
+            "auc_ci99_low": 0.4376,
+            "auc_ci99_high": 0.568,
+            "auc_se_boot": 0.02568,
+            "mde_auc_80": 0.5878,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": 0.1278,
+            "top_decile_net_r": 0.0325,
+            "top_decile_lift_r": -0.0953,
+            "lift_ci99_low": -0.5549,
+            "lift_ci99_high": 0.3748
+          }
+        },
+        "COMBINED": {
+          "BUY": {
+            "n_bars": 6504,
+            "n_days": 105,
+            "roc_auc": 0.5055,
+            "auc_ci99_low": 0.46,
+            "auc_ci99_high": 0.5511,
+            "auc_se_boot": 0.01783,
+            "mde_auc_80": 0.5609,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": -0.0655,
+            "top_decile_net_r": 0.0484,
+            "top_decile_lift_r": 0.1139,
+            "lift_ci99_low": -0.1418,
+            "lift_ci99_high": 0.4041
+          },
+          "SELL": {
+            "n_bars": 6504,
+            "n_days": 105,
+            "roc_auc": 0.5325,
+            "auc_ci99_low": 0.4769,
+            "auc_ci99_high": 0.5847,
+            "auc_se_boot": 0.02087,
+            "mde_auc_80": 0.5713,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": -0.0144,
+            "top_decile_net_r": -0.039,
+            "top_decile_lift_r": -0.0246,
+            "lift_ci99_low": -0.3419,
+            "lift_ci99_high": 0.2858
+          }
+        }
+      },
+      "buy_passes_gate": false,
+      "sell_passes_gate": false,
+      "passes_gate": false,
+      "verdict": "NO_SIGNAL_AT_GATE_POWER"
+    },
+    "V18": {
+      "config": {
+        "variant_id": "V18",
+        "name": "TF-C6-RawOHLC",
+        "d_model": 48,
+        "nhead": 4,
+        "num_layers": 2,
+        "dim_feedforward": 96,
+        "dropout": 0.25,
+        "weight_decay": 0.01,
+        "window_len": 64,
+        "input_type": "raw5"
+      },
+      "seeds": [
+        42,
+        137,
+        2026
+      ],
+      "val_auc_mean_across_4folds_3seeds": 0.5092,
+      "total_train_sec": 2636.5,
+      "per_seed_combined_auc": {
+        "42": {
+          "buy_auc": 0.476,
+          "sell_auc": 0.4928
+        },
+        "137": {
+          "buy_auc": 0.5065,
+          "sell_auc": 0.5164
+        },
+        "2026": {
+          "buy_auc": 0.48,
+          "sell_auc": 0.4948
+        }
+      },
+      "screen_99ci": {
+        "ERA_A": {
+          "BUY": {
+            "n_bars": 3229,
+            "n_days": 52,
+            "roc_auc": 0.4655,
+            "auc_ci99_low": 0.4018,
+            "auc_ci99_high": 0.5311,
+            "auc_se_boot": 0.02545,
+            "mde_auc_80": 0.587,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": 0.0493,
+            "top_decile_net_r": 0.055,
+            "top_decile_lift_r": 0.0056,
+            "lift_ci99_low": -0.2974,
+            "lift_ci99_high": 0.2748
+          },
+          "SELL": {
+            "n_bars": 3229,
+            "n_days": 52,
+            "roc_auc": 0.4621,
+            "auc_ci99_low": 0.3992,
+            "auc_ci99_high": 0.5271,
+            "auc_se_boot": 0.02489,
+            "mde_auc_80": 0.5851,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": -0.1585,
+            "top_decile_net_r": -0.2958,
+            "top_decile_lift_r": -0.1373,
+            "lift_ci99_low": -0.4193,
+            "lift_ci99_high": 0.1864
+          }
+        },
+        "ERA_B": {
+          "BUY": {
+            "n_bars": 3275,
+            "n_days": 53,
+            "roc_auc": 0.4708,
+            "auc_ci99_low": 0.4226,
+            "auc_ci99_high": 0.5184,
+            "auc_se_boot": 0.01859,
+            "mde_auc_80": 0.5635,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": -0.1787,
+            "top_decile_net_r": -0.255,
+            "top_decile_lift_r": -0.0763,
+            "lift_ci99_low": -0.3151,
+            "lift_ci99_high": 0.2146
+          },
+          "SELL": {
+            "n_bars": 3275,
+            "n_days": 53,
+            "roc_auc": 0.4579,
+            "auc_ci99_low": 0.4018,
+            "auc_ci99_high": 0.515,
+            "auc_se_boot": 0.0221,
+            "mde_auc_80": 0.5755,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": 0.1278,
+            "top_decile_net_r": -0.2121,
+            "top_decile_lift_r": -0.3399,
+            "lift_ci99_low": -0.7216,
+            "lift_ci99_high": 0.0147
+          }
+        },
+        "COMBINED": {
+          "BUY": {
+            "n_bars": 6504,
+            "n_days": 105,
+            "roc_auc": 0.4734,
+            "auc_ci99_low": 0.4345,
+            "auc_ci99_high": 0.516,
+            "auc_se_boot": 0.01553,
+            "mde_auc_80": 0.5531,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": -0.0655,
+            "top_decile_net_r": -0.1015,
+            "top_decile_lift_r": -0.036,
+            "lift_ci99_low": -0.2382,
+            "lift_ci99_high": 0.1905
+          },
+          "SELL": {
+            "n_bars": 6504,
+            "n_days": 105,
+            "roc_auc": 0.498,
+            "auc_ci99_low": 0.4507,
+            "auc_ci99_high": 0.5459,
+            "auc_se_boot": 0.01856,
+            "mde_auc_80": 0.5634,
+            "auc_excludes_050": false,
+            "auc_above_050_ci99": false,
+            "avg_net_r": -0.0144,
+            "top_decile_net_r": -0.155,
+            "top_decile_lift_r": -0.1407,
+            "lift_ci99_low": -0.4177,
+            "lift_ci99_high": 0.1516
+          }
+        }
+      },
+      "buy_passes_gate": false,
+      "sell_passes_gate": false,
+      "passes_gate": false,
+      "verdict": "NO_SIGNAL_AT_GATE_POWER"
+    }
+  }
+}

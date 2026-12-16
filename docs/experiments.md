@@ -316,3 +316,23 @@ This log records every research hygiene action, data decision, code change, bug 
   - `ml_dragonfly/transformer_runner.py`: SHA-256 `b7d54cebb41dc5410e92d819d7d6ec0ae0da8a3827d5ee0f588c4a1b202c1741`
   - `tests/test_transformer_line.py`: SHA-256 `f0ccd31f605cf4a8bd34c89164ecff46ac4ee0bebac5dbaf9c7c1075606a5c85`
   - `pytest -q`: `98 passed in 32.70s` (all 93 existing + 5 new Transformer causality/parity/determinism tests); `--mode smoke`: `PASS` (`2.93s`).
+
+#### 8.7 Logged Runs & Stage Gate Stop Decision (`docs/phase4_transformer_gate.json`, 2026-12-16)
+- **One-Fold Circuit Breaker (`--mode time-one-fold`, `V13`, `2025-09`, `seed=42`):** **PASS** — `222.5s` (`3.71 min`, `6` epochs, `best_epoch=2`, `37.08 s/epoch`), well under `372s` estimate and `558s` (`1.5x`) ceiling.
+- **4-Fold Stage Gate (`2025-09, 2025-12, 2026-03, 2026-06`; `6,504` eligible M15 bars, `105` calendar days; `3` seeds `[42, 137, 2026]` averaged; `10,000`-resample calendar-day block bootstrap):**
+  - **AUC intervals excluding `0.50` at 99% CI:** **`0 / 36`** (`0.36` expected by chance).
+  - **Top-decile net-R lift intervals with 99% lower bound `> 0.0`:** **`0 / 36`**.
+  - **Configs passing Gate:** **`0 / 6`** (`[]`).
+  - **Measured Combined Gate Power (`MDE_AUC_80`, `z=3.4175`):** `0.553–0.571` (`boot_SE = 0.0155–0.0209`).
+  - **Overall Decision:** **`STOP_NO_SIGNAL_DETECTABLE_AT_GATE_POWER`** — Full 13-fold test and `V19` (`0.15/0.85` blend) **NOT RUN** per pre-registered stop rule. Cumulative variants evaluated across all lines = **`18`** (`12` archived + `6` standalone Transformer `V13–V18`; `V19` not run).
+
+| Variant | Name | Val AUC (4f×3s) | Comb BUY AUC `[99% CI]` (`MDE_80`) | Comb SELL AUC `[99% CI]` (`MDE_80`) | Era B BUY / SELL AUC | Comb BUY / SELL Lift R `[99% CI]` | Verdict |
+|:---|:---|---:|:---|:---|:---|:---|:---|
+| `V13` | `TF-C1-Base` | `0.5105` | `0.5079` `[0.458, 0.560]` (`0.568`) | `0.5294` `[0.473, 0.582]` (`0.571`) | `0.5116 / 0.4816` | `+0.156 [-0.147,+0.437]` / `-0.021 [-0.309,+0.294]` | `NO_SIGNAL_AT_GATE_POWER` |
+| `V14` | `TF-C2-Reg` | `0.5104` | `0.5116` `[0.461, 0.564]` (`0.568`) | `0.5322` `[0.475, 0.584]` (`0.571`) | `0.5128 / 0.4827` | `+0.161 [-0.153,+0.455]` / `-0.043 [-0.324,+0.262]` | `NO_SIGNAL_AT_GATE_POWER` |
+| `V15` | `TF-C3-Win32` | `0.5126` | `0.4979` `[0.452, 0.542]` (`0.560`) | `0.5192` `[0.466, 0.571]` (`0.570`) | `0.4968 / 0.4957` | `+0.059 [-0.150,+0.273]` / `-0.015 [-0.333,+0.282]` | `NO_SIGNAL_AT_GATE_POWER` |
+| `V16` | `TF-C4-Large` | `0.5123` | `0.4988` `[0.450, 0.549]` (`0.566`) | `0.5176` `[0.463, 0.570]` (`0.571`) | `0.5096 / 0.4896` | `+0.146 [-0.198,+0.483]` / `+0.053 [-0.229,+0.364]` | `NO_SIGNAL_AT_GATE_POWER` |
+| `V17` | `TF-C5-LargeW32` | `0.5135` | `0.5055` `[0.460, 0.551]` (`0.561`) | `0.5325` `[0.477, 0.585]` (`0.571`) | `0.4933 / 0.5055` | `+0.114 [-0.142,+0.404]` / `-0.025 [-0.342,+0.286]` | `NO_SIGNAL_AT_GATE_POWER` |
+| `V18` | `TF-C6-RawOHLC` | `0.5092` | `0.4734` `[0.435, 0.516]` (`0.553`) | `0.4980` `[0.451, 0.546]` (`0.563`) | `0.4708 / 0.4579` | `-0.036 [-0.238,+0.191]` / `-0.141 [-0.418,+0.152]` | `NO_SIGNAL_AT_GATE_POWER` |
+
+- **Status:** **Transformer optimization + standalone line STOPPED at Stage Gate** (`"no signal detectable at gate power"` — `MDE_AUC_80 ≈ 0.553–0.571` Combined, not proven zero). `data/holdout/` remains **SEALED** (`holdout_access.log` does not exist).
